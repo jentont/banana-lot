@@ -132,6 +132,21 @@ class Hub:
             return
         await self.send(u,result)
 
+def parse_owner_ids(value):
+    """Keep the original order for Telegram sticker-set ownership."""
+    ids = []
+    for position, field in enumerate(value.split(','), 1):
+        field = field.strip()
+        if not field:
+            continue
+        if not (field.isascii() and field.isdecimal() and len(field) <= 16 and 0 < int(field) < 2**52):
+            raise ValueError(f'OWNER_ID: invalid Telegram ID at position {position}. Use numbers separated by commas.')
+        ids.append(int(field))
+    if value.strip() and not ids:
+        raise ValueError('OWNER_ID: expected at least one numeric Telegram ID.')
+    return tuple(dict.fromkeys(ids))
+
+
 async def main():
     interactive=sys.stdin.isatty() and not os.getenv('DATA_DIR')
     token=os.getenv('BOT_TOKEN','').strip()
@@ -141,10 +156,12 @@ async def main():
         raise SystemExit('Set BOT_TOKEN in the hosting environment.')
     owner_text=os.getenv('OWNER_ID','').strip()
     if not owner_text and interactive:
-        owner_text=input('Owner Telegram ID (Enter disables admin access and emoji creation): ').strip()
-    if owner_text and not owner_text.isdecimal():
-        raise SystemExit('OWNER_ID must be a numeric Telegram ID.')
-    owner=int(owner_text or 0)
+        owner_text=input('Owner Telegram IDs, comma-separated (Enter disables admin access and emoji creation): ').strip()
+    try:
+        owners=parse_owner_ids(owner_text)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
+    owner=owners[0] if owners else 0
     if not owner:
         print('OWNER_ID missing: administration disabled.')
     async with Bot(token) as bot:
@@ -164,7 +181,7 @@ async def main():
             ids,link={},''
         hub=Hub(bot,db,ids,link)
         from telegram_admin import Panel
-        hub.panel=Panel(bot,db,owner)
+        hub.panel=Panel(bot,db,owners)
         hub.panel.icons=ids.copy()
         try:
             hub.panel.icons.update(await admin_pack(bot,owner))

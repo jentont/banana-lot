@@ -84,3 +84,30 @@ class KeyboardTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(hub.panel.sessions[5])
         self.assertEqual(store.load(5)['balance'],0)
         self.assertEqual(store.db.execute('select count(*) from orders').fetchone()[0],0)
+
+class OwnerTests(unittest.TestCase):
+    def test_owner_ids(self):
+        from bot import parse_owner_ids
+        self.assertEqual(parse_owner_ids(''),())
+        self.assertEqual(parse_owner_ids('123'),(123,))
+        self.assertEqual(parse_owner_ids(' 321, 123,321, '),(321,123))
+        for bad in ['123,@someone','123 456','0','-1',',,']:
+            with self.assertRaises(ValueError):
+                parse_owner_ids(bad)
+
+    def test_coowners(self):
+        db=Store(':memory:')
+        Panel(None,db,1)
+        with db.db:
+            db.db.execute("INSERT INTO settings VALUES('second_admin','3')")
+        panel=Panel(None,db,(2,1))
+        for uid in (1,2):
+            self.assertIn('Администраторы',str(panel.process(uid,'/admin')))
+            key=next(k for label,k in panel.process(uid,'/admin')[1] if 'Инструменты' in label)
+            self.assertIn('Скачать БД',str(panel.process(uid,key)))
+        self.assertTrue(panel.allowed(3))
+        self.assertNotIn('Администраторы',str(panel.process(3,'/admin')))
+        self.assertFalse(panel.allowed(4))
+        self.assertTrue(Panel(None,db,(1,2)).allowed(3))
+        self.assertEqual(Panel(None,db,(1,2,3)).second(),0)
+        self.assertFalse(Panel(None,db,(1,2)).allowed(3))

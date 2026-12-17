@@ -16,22 +16,26 @@ def stamp(t):
 
 class Panel:
     def __init__(self,bot,store,owner,demo=False):
-        self.bot,self.store,self.owner,self.demo=bot,store,owner,demo
+        self.bot,self.store,self.demo=bot,store,demo
+        ids=(owner,) if isinstance(owner,int) else owner
+        self.owners=frozenset(uid for uid in ids if uid>0)
         self.db=store.db
         self.sessions={}
         self.icons={}
         self.files={}
-        if owner:
+        if self.owners:
             with self.db:
                 saved=self.db.execute("SELECT v FROM settings WHERE k='role_owner'").fetchone()
-                if not saved or saved[0]!=str(owner):
+                previous=set(map(int,saved[0].split(','))) if saved else set()
+                if previous.isdisjoint(self.owners) or self.second() in self.owners:
                     self.db.execute("DELETE FROM settings WHERE k='second_admin'")
-                    self.db.execute("REPLACE INTO settings VALUES('role_owner',?)",(str(owner),))
+                current=','.join(map(str,sorted(self.owners)))
+                self.db.execute("REPLACE INTO settings VALUES('role_owner',?)",(current,))
     def second(self):
         row=self.db.execute("SELECT v FROM settings WHERE k='second_admin'").fetchone()
         return int(row[0]) if row else 0
     def allowed(self,u):
-        return bool(self.owner and u>0 and u in (self.owner,self.second()))
+        return bool(self.owners and u>0 and (u in self.owners or u==self.second()))
     async def receive(self,update):
         from telegram import InlineKeyboardMarkup,InlineKeyboardButton
         from telegram.error import TelegramError
@@ -124,7 +128,7 @@ class Panel:
         db=self.db
         sql=db.execute
         cfg=self.store.config()
-        owner=u==self.owner
+        owner=u in self.owners
         cmd,_,arg=action.partition(' ')
         def ask(prompt,kind):
             new['input']=kind
@@ -166,7 +170,7 @@ class Panel:
             n,c,p=sql('select count(*),sum(cost),sum(prize) from rounds where uid=?',(uid,)).fetchone()
             paid=sql('select sum(amount) from payments where uid=?',(uid,)).fetchone()[0]
             info=f"Игрок {uid}\nЗаходил {stamp(s.get('active'))} МСК\nБаланс {s['balance']} 🍌 · куплено {paid or 0} ⭐\nПартий {n} · ставки {c or 0} · выплаты {p or 0}"
-            items=[('💰 Изменить баланс','balance '+arg),('Разблокировать' if s.get('blocked') else 'Блокировать','block '+arg)] if uid not in (self.owner,self.second()) or owner else []
+            items=[('💰 Изменить баланс','balance '+arg),('Разблокировать' if s.get('blocked') else 'Блокировать','block '+arg)] if not self.allowed(uid) or owner else []
             return info,items+[('Игроки','users')]+BACK
         if cmd=='balance':return ask('Отправь сумму со знаком и причину одной строкой. Например, +50 Исправление начисления.','balance '+arg)
         if cmd=='block':
@@ -187,7 +191,7 @@ class Panel:
             return ask('Введи целые проценты через пробел в сумме 100.\n\n'+'  /  '.join(LABELS[arg])+'\nСейчас '+' '.join(map(str,payload['values'])),'odds')
         if cmd=='admins' and owner:
             second=self.second()
-            return f'🔑 Владелец · {u}\nВторой админ · {second or "не назначен"}\n\nВторой админ видит статистику, платежи, игроков, меняет балансы, игры и шансы, управляет рассылками. Назначение админов и выгрузки доступны только владельцу.',([('Удалить администратора','remove')] if second else [('🔑 Добавить администратора','add')])+BACK
+            return f'🔑 Владельцы · {", ".join(map(str,sorted(self.owners)))}\nВторой админ · {second or "не назначен"}\n\nВторой админ видит статистику, платежи, игроков, меняет балансы, игры и шансы, управляет рассылками. Назначение админов и выгрузки доступны только владельцам.',([('Удалить администратора','remove')] if second else [('🔑 Добавить администратора','add')])+BACK
         if cmd=='add' and owner:return ask('Пришли числовой Telegram ID. Будущий администратор должен отправить боту /start и узнать свой ID через /id.','add')
         if cmd=='remove' and owner:return confirm(f'Отозвать права у {self.second()}?',dict(cmd='role',id=0,expected=self.second()))
         if cmd=='mail':
@@ -215,7 +219,7 @@ class Panel:
                 uid=int(text)
                 s=player(uid)
                 if kind=='find':return self.page(u,'user '+str(uid),'',prev,new)
-                if not owner or uid==u or self.second() or s.get('blocked'):raise ValueError('Назначение недоступно.')
+                if not owner or uid in self.owners or self.second() or s.get('blocked'):raise ValueError('Назначение недоступно.')
                 return confirm(f'Выдать права администратора ID {uid}? Он сможет менять балансы, шансы и отправлять рассылки.',dict(cmd='role',id=uid,expected=0))
             if kind=='odds':
                 v=list(map(int,text.split()))
@@ -259,7 +263,7 @@ class Panel:
                 new['doc']=(f'banana-{now()}.'+ext,raw)
                 with db:sql('insert into audit values(?,?)',(now(),f'{u} · подготовлен {ext}'))
                 return 'Файл подготовлен.',BACK
-            if a['cmd'] in ('block','balance') and not owner and int(a['id']) in (self.owner,self.second()):raise ValueError('Недостаточно прав.')
+            if a['cmd'] in ('block','balance') and not owner and self.allowed(int(a['id'])):raise ValueError('Недостаточно прав.')
             change(self.store,a,u,self.demo)
             return ('Демо · никто не получил сообщение.' if self.demo and a['cmd']=='mail' else '✅ Сохранено.'),BACK
         return 'Недостаточно прав.',BACK
