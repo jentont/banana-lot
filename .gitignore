@@ -14,3 +14,8 @@ venv/
 .pytest_cache/
 .vscode/
 .idea/
+
+data/
+backups/
+.banana-initialized
+*.partial

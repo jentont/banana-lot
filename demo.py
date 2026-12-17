@@ -41,6 +41,9 @@ class Handler(BaseHTTPRequestHandler):
  def do_POST(self):
   if self.headers.get('Origin')!=url:return self.send_error(403)
   action=self.rfile.read(min(8000,int(self.headers['Content-Length']))).decode(errors='ignore').strip() or 'start'
+  if action.startswith('quick:'):
+   panel.sessions.clear()
+   action=action[6:]
   if action=='reset':
    with db.db:
     db.db.execute('delete from users where id=1')
@@ -67,7 +70,7 @@ class Handler(BaseHTTPRequestHandler):
   src=next((k for k in files if k.startswith('/assets/') and Path(k).stem[2:]==asset),'')
   if asset in ('win','loss'):src='/assets/'+asset+'.gif'
   self.reply(json.dumps([text,buttons,src,asset]).encode(),'application/json')
-url='http://127.0.0.1:8766'
+url='http://127.0.0.1:8767'
 if '--open' in sys.argv:webbrowser.open(url)
-HTTPServer(('127.0.0.1',8766),Handler).serve_forever()
+HTTPServer(('127.0.0.1',8767),Handler).serve_forever()
 

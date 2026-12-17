@@ -45,7 +45,7 @@ class Panel:
             try:await q.answer()
             except TelegramError:pass
             text=q.data
-        elif text.split('@')[0]=='/admin':
+        elif text.split('@')[0]=='/admin' or text in ('👑 Управление','Управление'):
             text='/admin'
         elif not text or text.startswith('/') or not self.sessions.get(u,{}).get('input'):
             self.sessions.pop(u,None)

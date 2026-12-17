@@ -1,0 +1,86 @@
+import os
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch, AsyncMock
+from types import SimpleNamespace as NS
+
+from telegram import ReplyKeyboardMarkup
+from telegram.error import BadRequest
+from bot import Hub
+from quick import ACTIONS, keyboard
+from storage import database_path, backup
+from store import Store
+from telegram_admin import Panel
+
+
+class StorageTest(unittest.TestCase):
+    def test_redeploy(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)
+            volume=path/'data'
+            with patch.dict(os.environ,DATA_DIR=str(volume)):
+                p=database_path(path/'release1')
+                first=Store(p)
+                first.handle(101,'daily',1,'test')
+                first.handle(101,'play mines 10 3',2,'test')
+                first.db.execute("insert into settings values('second_admin','123')")
+                first.db.commit()
+                first.db.close()
+                second=Store(database_path(path/'release2'))
+                self.assertEqual(second.load(101)['balance'],90)
+                self.assertEqual(len(second.load(101)['round']['bombs']),3)
+                self.assertEqual(second.db.execute("select v from settings where k='second_admin'").fetchone()[0],'123')
+                second.db.close()
+                snap=next((volume/'backups').glob('*.sqlite3'))
+                c=sqlite3.connect(snap)
+                self.assertEqual(c.execute('pragma integrity_check').fetchone()[0],'ok')
+                self.assertEqual(c.execute('select count(*) from users').fetchone()[0],1)
+                c.close()
+                p.rename(volume/'moved.sqlite3')
+                with self.assertRaises(RuntimeError):database_path(path/'release3')
+
+    def test_legacy_and_rotation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            old=Store(root/'banana.sqlite3')
+            old.handle(9,'daily',1,'bot')
+            old.db.close()
+            with patch.dict(os.environ,DATA_DIR=str(root/'data')):
+                p=database_path(root)
+                s=Store(p)
+                self.assertEqual(s.load(9)['balance'],100)
+                s.db.close()
+                for n in range(1,9):
+                    (p.parent/'backups'/f'banana-2020-01-0{n}.sqlite3').touch()
+                backup(p)
+                self.assertEqual(len(list((p.parent/'backups').glob('*.sqlite3'))),7)
+
+
+class KeyboardTest(unittest.IsolatedAsyncioTestCase):
+    async def test_buttons(self):
+        kb=keyboard({'🎰':'999'})
+        self.assertTrue(kb.is_persistent)
+        self.assertEqual(kb.keyboard[0][0].icon_custom_emoji_id,'999')
+        self.assertEqual(kb.keyboard[0][0].style,'primary')
+        self.assertEqual(kb.keyboard[0][1].style,'success')
+        self.assertEqual(len(kb.keyboard),3)
+        self.assertEqual(len(keyboard({},True).keyboard),4)
+        for row in kb.keyboard:
+            for button in row:self.assertIn(button.text,ACTIONS)
+
+    async def test_navigation(self):
+        bot=NS(username='bot',send_photo=AsyncMock(side_effect=[BadRequest('icons'),NS(photo=[NS(file_id='xyz')]),NS(photo=[NS(file_id='admin')])]),send_message=AsyncMock())
+        store=Store(':memory:')
+        hub=Hub(bot,store,{'🎰':'99'},'')
+        hub.panel=Panel(bot,store,5)
+        for event,text in enumerate(['/start','💰 Баланс','Игры','Бонусы','Профиль','⭐ Пополнить','Управление']):
+            m=NS(chat=NS(type='private',id=5),text=text,successful_payment=None)
+            await hub.update(NS(pre_checkout_query=None,callback_query=None,effective_user=NS(id=5),effective_message=m,update_id=event))
+        kb=bot.send_photo.call_args_list[1].kwargs['reply_markup']
+        self.assertIsInstance(kb,ReplyKeyboardMarkup)
+        self.assertEqual(kb.keyboard[0][0].text,'🎰 Игры')
+        self.assertIsNotNone(hub.panel.sessions[5])
+        self.assertEqual(store.load(5)['balance'],0)
+        self.assertEqual(store.db.execute('select count(*) from orders').fetchone()[0],0)

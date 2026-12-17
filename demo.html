@@ -15,12 +15,18 @@ article.home figure{background:#201f37;border-radius:19px 19px 10px 10px}
 .home nav button:last-child{background:transparent;color:#d1cfed}
 .home nav button:first-child:after{content:'›';font-size:25px;line-height:20px;margin-left:5px}
 @media(max-height:680px){main{padding-top:8px}.home p{padding:10px 16px}nav button{min-height:35px}}
-.panel p{padding:14px 18px}.panel nav button{justify-content:flex-start;padding:10px 12px}.panel nav button:last-child{justify-content:center;background:transparent}.panel nav video{width:28px;height:28px}@media(max-width:440px){.panel nav button{font-size:13px;padding:7px 4px;gap:3px}.panel nav video{width:22px;height:22px}}</style>
+.panel p{padding:14px 18px}.panel nav button{justify-content:flex-start;padding:10px 12px}.panel nav button:last-child{justify-content:center;background:transparent}.panel nav video{width:28px;height:28px}@media(max-width:440px){.panel nav button{font-size:13px;padding:7px 4px;gap:3px}.panel nav video{width:22px;height:22px}}#quick{display:grid;grid-template-columns:1fr 1fr;gap:5px;width:min(100%,476px);margin:auto;padding:0 12px 10px}
+#quick[hidden]{display:none}
+#quick button{display:flex;align-items:center;justify-content:center;gap:6px;border-radius:9px;background:#374255;padding:6px 3px}
+#quick button.blue{background:#296db4}#quick button.green{background:#17805a}
+#quick button:hover{filter:brightness(1.16)}#quick button:last-child{grid-column:1/-1}
+@media(max-height:740px){#quick button{padding:3px}#quick video{width:20px;height:20px}}
+</style>
 <header><section><img src="/assets/avatar.jpg"><div><b>Banana Lot</b><small>бот · демо без оплаты</small></div><button onclick="run('reset')">Сбросить демо</button></section></header>
 <main><article></article></main>
-<footer><form><section><button type="button" onclick="run('start')">Меню</button><input placeholder="Команда или /admin" autocomplete="off" aria-label="Команда"><button>Отправить</button></section></form></footer>
+<footer><form><section><button type="button" onclick="q('#quick').hidden=!q('#quick').hidden">⌨</button><input placeholder="Команда или /admin" autocomplete="off" aria-label="Команда"><button>Отправить</button></section></form><div id="quick"></div></footer>
 <script>
-if(location.port==='8765')location.replace('http://127.0.0.1:8766/');const icons='🍌 🎰 🎲 🃏 💣 🎯 🪙 🎁 🍀 ⭐ 😢 🏠 💰 👤 🏆 📅 👑 📊 👥 🎮 💳 📣 🛠 📋 🔑'.split(' '),el=t=>document.createElement(t),q=t=>document.querySelector(t);
+const icons='🍌 🎰 🎲 🃏 💣 🎯 🪙 🎁 🍀 ⭐ 😢 🏠 💰 👤 🏆 📅 👑 📊 👥 🎮 💳 📣 🛠 📋 🔑'.split(' '),el=t=>document.createElement(t),q=t=>document.querySelector(t);
 function emoji(i){let v=el('video');v.src='/emoji/'+i+'.webm';v.poster='/emoji/'+i+'.png';v.loop=v.autoplay=v.muted=v.playsInline=true;return v}
 function fill(e,s){for(let c of s){let n=icons.indexOf(c);e.append(n<0?c:emoji(n))}e.normalize()}
 let busy=false;
@@ -28,13 +34,13 @@ async function run(action){
  if(busy)return;busy=true;
  try{
  let [text,buttons,src,asset]=await (await fetch('/demo',{method:'POST',body:action})).json();
- let home=asset==='start',mode=home?'home':action;
+ let home=asset==='start',mode=home?'home':action.replace('quick:','');
  q('article').className=asset==='panel'?'panel':mode==='home'?'home':mode==='bonus'?'bonus':'';
  if(asset==='download'){let a=el('a');a.href='/file';a.download='';a.click()}
  let f=el('figure'),p=el('p'),nav=el('nav');
  if(src){let img=el('img');img.src=src;if(src.endsWith('gif'))img.className='gif';f.append(img)}
  if(asset=='emoji'){let a=el('aside');icons.slice(0,16).forEach((_,i)=>a.append(emoji(i)));f.append(a)}
- if(home){
+ if(home){buttons=[];
  let [balance,streak]=text.split('·').map(part=>part.replace(/[^0-9]/g,''));
  for(let [title,value] of [['Баланс',Number(balance).toLocaleString('ru-RU')+' 🍌'],['Серия побед',streak]]){
    let span=el('span'),small=el('small'),strong=el('strong');small.textContent=title;fill(strong,value);span.append(small,strong);p.append(span)
@@ -46,6 +52,8 @@ async function run(action){
  q('article').replaceChildren(f,nav);q('main').scrollTop=0
  }catch{q('article').textContent='Нет связи с демо. Запусти demo.cmd.'}finally{busy=false}
 }
+for(const [title,cmd,color] of [['🎰 Игры','games','blue'],['📅 Бонусы','bonus','green'],['💰 Баланс','balance','blue'],['⭐ Пополнить','shop','green'],['🏠 Меню','start','blue'],['👤 Профиль','profile','blue'],['👑 Управление','admin','blue']]){
+ const b=el('button');fill(b,title);b.className=color;b.onclick=()=>run('quick:'+cmd);q('#quick').append(b)
+}
 q('form').onsubmit=e=>{e.preventDefault();let input=q('input');run(input.value.replace(/^\//,''));input.value=''};run(location.hash==='#admin'?'admin':'start')
 </script></html>
-

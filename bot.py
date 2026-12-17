@@ -1,3 +1,6 @@
+from quick import ACTIONS, keyboard
+from storage import database_path, backup, periodic_backup
+import sys
 import asyncio, os, html, getpass, re
 from pathlib import Path
 from telegram import (Bot, InputSticker, InputFile, InlineKeyboardButton as Button,
@@ -62,6 +65,10 @@ class Hub:
         if 'Yellow Pack' in text and not self.link:
             text+='\nПак пока не опубликован.'
         caption,kb=layout(text,buttons,nonce,self.ids,self.link)
+        if asset=='start':
+            panel=getattr(self,'panel',None)
+            admin=bool(panel and panel.allowed(u))
+            kb=keyboard(panel.icons if admin and self.ids else self.ids,admin)
         kw=dict(chat_id=u,parse_mode='HTML',reply_markup=kb)
         try:
             if asset:
@@ -78,6 +85,8 @@ class Hub:
             if self.ids:
                 self.ids={}
                 return await self.send(u,result)
+            if asset=='start':
+                kw['reply_markup']=keyboard({},admin,styled=False)
             self.files.pop(asset,None)
             await self.bot.send_message(text=caption,**kw)
     async def update(self,update):
@@ -91,7 +100,10 @@ class Hub:
             return
         u=update.effective_user.id
         query=update.callback_query
-        if hasattr(self,'panel') and not m.successful_payment and await self.panel.receive(update):
+        quick=ACTIONS.get((m.text or '').strip()) if not query and not m.successful_payment else None
+        if quick and hasattr(self,'panel'):
+            self.panel.sessions.pop(u,None)
+        if hasattr(self,'panel') and not m.successful_payment and (not quick or quick=='admin') and await self.panel.receive(update):
             return
         nonce=None
         if query:
@@ -106,7 +118,7 @@ class Hub:
             await self.bot.send_message(u,msg+'\n/start')
             return
         else:
-            words=(m.text or '').split()
+            words=(quick or m.text or '').split()
             cmd=words[0].lstrip('/').split('@')[0].lower() if words else 'start'
             if cmd=='id':
                 return await self.bot.send_message(u,str(u))
@@ -121,10 +133,26 @@ class Hub:
         await self.send(u,result)
 
 async def main():
-    token=os.getenv('BOT_TOKEN') or getpass.getpass('BotFather token (hidden): ').strip()
-    owner=int(os.getenv('OWNER_ID') or input('Owner Telegram ID (Enter disables admin access and emoji creation): ').strip() or 0)
+    interactive=sys.stdin.isatty() and not os.getenv('DATA_DIR')
+    token=os.getenv('BOT_TOKEN','').strip()
+    if not token and interactive:
+        token=getpass.getpass('BotFather token (hidden): ').strip()
+    if not token:
+        raise SystemExit('Set BOT_TOKEN in the hosting environment.')
+    owner_text=os.getenv('OWNER_ID','').strip()
+    if not owner_text and interactive:
+        owner_text=input('Owner Telegram ID (Enter disables admin access and emoji creation): ').strip()
+    if owner_text and not owner_text.isdecimal():
+        raise SystemExit('OWNER_ID must be a numeric Telegram ID.')
+    owner=int(owner_text or 0)
+    if not owner:
+        print('OWNER_ID missing: administration disabled.')
     async with Bot(token) as bot:
-        db=Store(ROOT/'banana.sqlite3')
+        path=database_path()
+        db=Store(path)
+        (path.parent/'.banana-initialized').touch()
+        backup(path)
+        backup_worker=asyncio.create_task(periodic_backup(path))
         print('Connected @'+bot.username)
         from branding import apply_profile,admin_pack
         await apply_profile(bot,db)
@@ -142,7 +170,7 @@ async def main():
             hub.panel.icons.update(await admin_pack(bot,owner))
         except TelegramError as e:
             print('Admin emoji:',type(e).__name__)
-        commands=dict(start='Главное меню',balance='Баланс',shop='Пополнить за Stars',games='Игры',daily='Бонус',spin='Бесплатный спин',resume='Продолжить',last='Результат',emoji='Эмодзи',ref='Друзья',top='Турнир',help='Правила',terms='Условия',paysupport='Поддержка',id='Мой ID',stop='Отключить рассылки',subscribe='Включить рассылки',**names)
+        commands=dict(start='Главное меню',balance='Баланс',shop='Пополнить за Stars',games='Игры',daily='Бонус',spin='Бесплатный спин',resume='Продолжить',last='Результат',emoji='Эмодзи',ref='Друзья',top='Турнир',help='Правила',terms='Условия',paysupport='Поддержка',id='Мой ID',bonus='Бонусы',profile='Профиль',stop='Отключить рассылки',subscribe='Включить рассылки',**names)
         await bot.set_my_commands([BotCommand(k,v) for k,v in commands.items()])
         from mailer import deliver
         worker=asyncio.create_task(deliver(bot,db))
