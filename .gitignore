@@ -19,3 +19,4 @@ data/
 backups/
 .banana-initialized
 *.partial
+!.env.example
