@@ -1,0 +1,92 @@
+import unittest
+from unittest.mock import AsyncMock
+from types import SimpleNamespace
+from bot import *
+from games import *
+
+class Test(unittest.TestCase):
+    def setUp(self):
+        self.db=Store(':memory:')
+        self.n=0
+    def call(self,action,u=1,key=None):
+        self.n+=1
+        return self.db.handle(u,action,self.n,'samplebot',key)
+    def test_payment(self):
+        self.call('start')
+        self.call('start ref_1',2)
+        self.assertIsNone(self.call('buy 50',2)[2])
+        key,n,*_=self.call('accept 50',2)
+        d=self.db
+        for uid,amt,cur in [(1,n,'XTR'),(2,n+1,'XTR'),(2,n,'USD')]:
+            self.assertFalse(d.check(uid,key,amt,cur))
+        self.assertTrue(d.check(2,key,n,'XTR'))
+        self.assertFalse(d.check(2,key,n,'XTR'))
+        for charge in ['a','a','b']:
+            d.credit(2,key,n,'XTR',charge)
+        self.assertEqual(d.load(2)['balance'],50)
+        self.assertEqual(d.load(1)['balance'],5)
+    def test_games(self):
+        for game in names:
+            for label,c in choices(game):
+                for _ in range(30):
+                    s={'balance':10}
+                    result=deal(s,game,10,c)
+                    self.assertEqual(s['balance'],0)
+                    if not result:
+                        r=s['round']
+                        if game=='mines':
+                            advance(r,next(str(i) for i in range(25) if i not in r['bombs']))
+                            result=advance(r,'take')
+                            self.assertIn(result[1],(12,15,20))
+                        else:
+                            result=advance(r,'hit') or advance(r,'stand')
+                    self.assertGreaterEqual(result[1],0)
+        self.assertEqual(score(['A♠','A♥','9♦']),21)
+    def test_round(self):
+        self.call('daily')
+        self.call('daily')
+        self.assertEqual(self.db.load(1)['balance'],100)
+        t,b,a,k=self.call('mines 10')
+        self.call('play mines 10 5',1,k)
+        self.call('play mines 10 5',1,k)
+        self.assertEqual(self.db.load(1)['balance'],90)
+        r=self.db.load(1)['round']
+        self.call('move '+str(r['bombs'][0]))
+        self.assertIsNone(self.db.load(1)['round'])
+        self.call('spin')
+        v=self.db.load(1)['balance']
+        self.call('spin')
+        self.assertEqual(self.db.load(1)['balance'],v)
+    def test_menu(self):
+        from store import MENU
+        for _,cmd in MENU:
+            t,b,a,n=self.call(cmd)
+            caption,kb=layout(t,b,n,{i:str(j+100) for j,i in enumerate(ICONS)},'https://t.me/addemoji/foo')
+            self.assertTrue(caption)
+            self.assertTrue(kb)
+            self.assertTrue(all(len((x.callback_data or '').encode())<=64 for row in kb.inline_keyboard for x in row))
+    def test_tournament(self):
+        self.call('start')
+        self.db.db.execute("INSERT INTO tournament VALUES('2020-01-05',1,5,0)")
+        self.call('start')
+        self.call('start')
+        self.assertEqual(self.db.load(1)['balance'],50000)
+    def test_pack(self):
+        fake=SimpleNamespace(username='testbot',create_new_sticker_set=AsyncMock(),
+           get_sticker_set=AsyncMock(side_effect=[BadRequest('STICKERSET_INVALID'),SimpleNamespace(stickers=[])]))
+        asyncio.run(pack(fake,1))
+        items=fake.create_new_sticker_set.call_args.args[3]
+        self.assertEqual(len(items),16)
+        for sticker in items:
+            self.assertEqual(sticker.format,'video')
+            self.assertEqual(len(sticker.emoji_list),1)
+            self.assertTrue(sticker.sticker.attach_uri)
+    def test_hub(self):
+        bot=SimpleNamespace(username='bot',send_message=AsyncMock(),send_photo=AsyncMock(),send_invoice=AsyncMock())
+        h=Hub(bot,self.db,{},'')
+        for cmd in ['start','shop','buy 10','accept 10']:
+            asyncio.run(h.send(1,self.call(cmd)))
+        self.assertEqual(bot.send_invoice.call_args.kwargs['currency'],'XTR')
+        self.assertEqual(bot.send_invoice.call_args.kwargs['prices'][0].amount,10)
+if __name__=='__main__':
+    unittest.main()

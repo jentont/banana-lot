@@ -1,0 +1,16 @@
+.env
+.env.*
+*.sqlite*
+*.db*
+*.log
+*.csv
+*.zip
+*.pem
+*.key
+__pycache__/
+.venv/
+venv/
+*.pyc
+.pytest_cache/
+.vscode/
+.idea/

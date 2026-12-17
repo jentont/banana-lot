@@ -1,0 +1,51 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Banana Lot · Демо</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:white;background:radial-gradient(ellipse at 25% 22%,#403566,transparent 65%),linear-gradient(135deg,#181931,#102633);font:15px "Segoe UI",sans-serif;height:100dvh;display:flex;flex-direction:column}header,footer{background:#1f2839}section{width:min(100%,476px);margin:auto;padding:9px 13px;display:flex;align-items:center;gap:11px}header img{width:43px;background:#443b65;border-radius:50%}b{font-size:17px}small{display:block;color:#aabbd0;font-size:13px}button,input{font:inherit;color:inherit;border:none;background:none;min-width:0}button{cursor:pointer;font-weight:600;border-radius:9px;padding:7px}header button{margin-left:auto;font-size:13px;color:#95ceff}main{overflow:auto;flex:1;padding:12px}article{width:min(100%,440px);margin:auto}figure{margin:0;background:#242e42;border-radius:16px 16px 9px 9px;overflow:hidden}figure>img{display:block;width:100%}figure>img.gif{height:254px;object-fit:contain;background:#141127}p{margin:0;padding:10px 14px;white-space:pre-wrap;line-height:1.45}video{width:24px;height:24px;vertical-align:middle}nav{display:grid;gap:4px;margin-top:5px}nav button{display:flex;align-items:center;justify-content:center;gap:6px;background:#485576b8;min-height:37px;font-size:14px}button:hover{background:#6677a6}button:active{transform:scale(.98)}footer button{background:#348cca;border-radius:22px;padding:7px 13px;font-size:14px}input{flex:1;outline:none}input::placeholder{color:#aabbd0}aside{display:grid;grid-template-columns:repeat(4,1fr);background:#141127;padding:12px}aside video{width:100%;height:72px}@media(max-height:820px){article{max-width:380px}nav button{padding:4px;min-height:31px}p{padding:7px 12px;font-size:14px}section{padding-block:6px}}
+
+main{display:flex;flex-direction:column;padding:24px 12px}article{margin:auto;width:min(100%,460px)}
+nav{gap:6px;margin-top:7px}nav button{min-height:44px;font-size:15px;background:#ffffff17}
+nav button:hover{background:#ffffff2b}
+article.home figure{background:#201f37;border-radius:19px 19px 10px 10px}
+.home p{padding:18px 23px;display:flex;justify-content:space-between}
+.home strong{display:block;font-size:24px;line-height:1.35;letter-spacing:-.5px}
+.home span:last-child{text-align:right}
+.home nav button:first-child{grid-column:1/-1;background:#ffda3d;color:#201934;font-weight:700;font-size:17px;min-height:53px}
+.home nav button:first-child:hover{background:#ffe579}
+.home nav button:last-child,.bonus nav button{grid-column:1/-1}
+.home nav button:last-child{background:transparent;color:#d1cfed}
+.home nav button:first-child:after{content:'›';font-size:25px;line-height:20px;margin-left:5px}
+@media(max-height:680px){main{padding-top:8px}.home p{padding:10px 16px}nav button{min-height:35px}}
+.panel p{padding:14px 18px}.panel nav button{justify-content:flex-start;padding:10px 12px}.panel nav button:last-child{justify-content:center;background:transparent}.panel nav video{width:28px;height:28px}@media(max-width:440px){.panel nav button{font-size:13px;padding:7px 4px;gap:3px}.panel nav video{width:22px;height:22px}}</style>
+<header><section><img src="/assets/avatar.jpg"><div><b>Banana Lot</b><small>бот · демо без оплаты</small></div><button onclick="run('reset')">Сбросить демо</button></section></header>
+<main><article></article></main>
+<footer><form><section><button type="button" onclick="run('start')">Меню</button><input placeholder="Команда или /admin" autocomplete="off" aria-label="Команда"><button>Отправить</button></section></form></footer>
+<script>
+if(location.port==='8765')location.replace('http://127.0.0.1:8766/');const icons='🍌 🎰 🎲 🃏 💣 🎯 🪙 🎁 🍀 ⭐ 😢 🏠 💰 👤 🏆 📅 👑 📊 👥 🎮 💳 📣 🛠 📋 🔑'.split(' '),el=t=>document.createElement(t),q=t=>document.querySelector(t);
+function emoji(i){let v=el('video');v.src='/emoji/'+i+'.webm';v.poster='/emoji/'+i+'.png';v.loop=v.autoplay=v.muted=v.playsInline=true;return v}
+function fill(e,s){for(let c of s){let n=icons.indexOf(c);e.append(n<0?c:emoji(n))}e.normalize()}
+let busy=false;
+async function run(action){
+ if(busy)return;busy=true;
+ try{
+ let [text,buttons,src,asset]=await (await fetch('/demo',{method:'POST',body:action})).json();
+ let home=asset==='start',mode=home?'home':action;
+ q('article').className=asset==='panel'?'panel':mode==='home'?'home':mode==='bonus'?'bonus':'';
+ if(asset==='download'){let a=el('a');a.href='/file';a.download='';a.click()}
+ let f=el('figure'),p=el('p'),nav=el('nav');
+ if(src){let img=el('img');img.src=src;if(src.endsWith('gif'))img.className='gif';f.append(img)}
+ if(asset=='emoji'){let a=el('aside');icons.slice(0,16).forEach((_,i)=>a.append(emoji(i)));f.append(a)}
+ if(home){
+ let [balance,streak]=text.split('·').map(part=>part.replace(/[^0-9]/g,''));
+ for(let [title,value] of [['Баланс',Number(balance).toLocaleString('ru-RU')+' 🍌'],['Серия побед',streak]]){
+   let span=el('span'),small=el('small'),strong=el('strong');small.textContent=title;fill(strong,value);span.append(small,strong);p.append(span)
+ }
+ }else fill(p,text);f.append(p);
+ let cols=buttons.length>=25?5:buttons.length===17?3:2;
+ nav.style.gridTemplateColumns='repeat('+cols+',1fr)';
+ buttons.forEach(([label,cmd],i)=>{let b=el('button');fill(b,label);b.onclick=()=>run(cmd);if(i===buttons.length-1&&i%cols===0)b.style.gridColumn='1/-1';nav.append(b)});
+ q('article').replaceChildren(f,nav);q('main').scrollTop=0
+ }catch{q('article').textContent='Нет связи с демо. Запусти demo.cmd.'}finally{busy=false}
+}
+q('form').onsubmit=e=>{e.preventDefault();let input=q('input');run(input.value.replace(/^\//,''));input.value=''};run(location.hash==='#admin'?'admin':'start')
+</script></html>
+
