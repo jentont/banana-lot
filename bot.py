@@ -53,7 +53,7 @@ class Hub:
     def __init__(self,bot,store,ids,link):
         self.bot,self.store,self.ids,self.link=bot,store,ids,link
         self.files={}
-    async def send(self,u,result):
+    async def send(self,u,result,*,plain=False):
         if not result:
             return
         text,buttons,asset,nonce=result
@@ -64,11 +64,12 @@ class Hub:
             return
         if 'Yellow Pack' in text and not self.link:
             text+='\nПак пока не опубликован.'
-        caption,kb=layout(text,buttons,nonce,self.ids,self.link)
+        icons={} if plain else self.ids
+        caption,kb=layout(text,buttons,nonce,icons,self.link)
         if asset=='start':
             panel=getattr(self,'panel',None)
             admin=bool(panel and panel.allowed(u))
-            kb=keyboard(panel.icons if admin and self.ids else self.ids,admin)
+            kb=keyboard(panel.icons if admin and not plain else icons,admin)
         kw=dict(chat_id=u,parse_mode='HTML',reply_markup=kb)
         try:
             if asset:
@@ -82,9 +83,8 @@ class Hub:
             else:
                 await self.bot.send_message(text=caption,**kw)
         except BadRequest:
-            if self.ids:
-                self.ids={}
-                return await self.send(u,result)
+            if not plain:
+                return await self.send(u,result,plain=True)
             if asset=='start':
                 kw['reply_markup']=keyboard({},admin,styled=False)
             self.files.pop(asset,None)
@@ -171,6 +171,8 @@ async def main():
         backup(path)
         backup_worker=asyncio.create_task(periodic_backup(path))
         print('Connected @'+bot.username)
+        from mini import launch
+        mini_runner=await launch(bot,db,owners)
         from branding import apply_profile,admin_pack
         await apply_profile(bot,db)
         try:
