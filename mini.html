@@ -5,44 +5,36 @@
 *{box-sizing:border-box}body{margin:0;color:#faf8ff;background:#0e0d19;font:15px/1.45 system-ui,sans-serif;--gold:#ffdf36;--muted:#aaa7c3}
 button,input,textarea{font:inherit;color:inherit;border:0;border-radius:15px;background:#28263e;padding:13px;font-weight:650}button{cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;line-height:1.25}button:active{transform:scale(.97)}button:hover{filter:brightness(1.13)}button:focus-visible{outline:2px solid var(--gold)}button:disabled{opacity:.45}
 main,header,nav{max-width:620px;margin:auto}main{padding:0 17px 112px}header{display:flex;align-items:center;justify-content:space-between;padding:18px 18px 16px}.logo{font-size:21px;font-weight:950;letter-spacing:-1px;display:flex;align-items:center;gap:8px}.logo img{width:37px;border-radius:50%}.logo em{color:var(--gold);font-style:normal}.chip{font-size:13px;background:#27243b;padding:8px 13px;border-radius:30px}
-.hero{background:radial-gradient(circle at 85% 50%,#aa90fe 0 27%,#9775fc 27% 38%,#8664ef 38%);border-radius:24px;padding:24px;position:relative;overflow:hidden;isolation:isolate;min-height:180px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center}.hero img{position:absolute;height:106%;width:48%;object-fit:contain;right:0;top:-3%;z-index:-1}.hero strong{font-size:clamp(30px,8vw,44px);line-height:1.2;letter-spacing:-1.6px;max-width:65%;overflow-wrap:anywhere}.hero small{font-weight:600;color:white}.gold{background:var(--gold);color:#191328}.hero button{margin-top:18px;padding:11px 20px;font-size:14px;border-radius:12px}
-h1,h2,p{margin:0}h1{font-size:24px;letter-spacing:-.6px}h2{font-size:21px;letter-spacing:-.6px}small{color:var(--muted);font-size:13px}.line{display:flex;justify-content:space-between;align-items:center;margin:21px 0 12px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tile{background:linear-gradient(112deg,#242239 42%,var(--tone));border:1px solid #ffffff0a;overflow:hidden;position:relative;padding:16px;text-align:left;justify-content:flex-start;min-height:100px;border-radius:19px;isolation:isolate}.tile img{width:40%;max-width:105px;position:absolute;right:-3%;bottom:-6%;transform:rotate(12deg);z-index:-1}.tile small{display:block;color:#cbc7dc;font-size:12px;font-weight:450;margin-top:6px}.tile b{font-size:16px;letter-spacing:-.3px}.bonus{margin-top:14px;display:flex;gap:12px;width:100%;text-align:left;background:#201e33;justify-content:flex-start;padding:12px 15px}.bonus small{display:block;font-weight:450;margin-top:3px}.bonus span:last-child{margin-left:auto;font-size:24px;color:var(--gold)}
+.gold{background:var(--gold);color:#191328}
+h1,h2,p{margin:0}h1{font-size:24px;letter-spacing:-.6px}h2{font-size:21px;letter-spacing:-.6px}small{color:var(--muted);font-size:13px}.line{display:flex;justify-content:space-between;align-items:center;margin:21px 0 12px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.bonus{margin-top:14px;display:flex;gap:12px;width:100%;text-align:left;background:#201e33;justify-content:flex-start;padding:12px 15px}.bonus small{display:block;font-weight:450;margin-top:3px}.bonus span:last-child{margin-left:auto;font-size:24px;color:var(--gold)}
 nav{position:fixed;inset:auto 0 0;background:#191829f5;border-top:1px solid #ffffff12;display:flex;justify-content:space-around;padding:12px 5px calc(13px + env(safe-area-inset-bottom));backdrop-filter:blur(16px);z-index:5}
 nav button{flex-direction:column;padding:3px 4px;gap:6px;color:var(--muted);background:none;font-size:11px}nav button.active{color:var(--gold)}svg{display:block}
 .panel{border-radius:20px;overflow:hidden;background:#1f1d31;margin-bottom:12px}.banner{width:100%;display:block}.gif{height:236px;object-fit:contain;background:#141127}p{white-space:pre-wrap;padding:18px;overflow-wrap:anywhere}.grid .full,.full{grid-column:1/-1;width:100%}.icon{width:28px;height:28px;object-fit:contain;flex-shrink:0}.field{grid-template-columns:repeat(5,1fr);gap:6px}.field button{padding:8px;aspect-ratio:1}.field .full{aspect-ratio:auto;background:var(--gold);color:#151328;padding:15px}
 form{display:flex;gap:8px;margin:12px 0}input,textarea{width:100%;min-width:0;font-weight:450}textarea{min-height:100px}#error{position:fixed;bottom:95px;left:50%;transform:translateX(-50%);background:#633148;border-radius:14px;padding:15px;width:min(90%,490px);z-index:9}.demo{color:var(--gold);font-size:11px;text-align:center;padding:6px;background:#302938}.pack{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.pack video{width:100%}.note{margin-top:15px;color:var(--muted);padding:0;font-size:13px}.tight{margin:0 0 12px}.tiny{font-size:13px;padding:8px 12px}.cell{font-size:14px;overflow-wrap:anywhere}
-@media(max-width:440px){.hero{min-height:155px;padding:19px}.tile{padding:12px;min-height:85px}.tile b{font-size:14px}.tile small{font-size:11px}.tile img{width:38%;right:-2%}.cell{font-size:13px;padding:13px 7px}.grid{gap:8px}}
-</style></head>
+@media(max-width:440px){.cell{font-size:13px;padding:13px 7px}.grid{gap:8px}}
+</style><link rel="stylesheet" href="/winter.css"></head>
 <body><div hidden class="demo">Демо · тестовые бананы · без оплаты</div>
-<header><div class="logo"><img src="/assets/avatar.jpg" alt=""><span>BANANA <em>LOT</em></span></div><button class="chip" id="wallet" onclick="run('balance')">Баланс</button></header>
+<canvas id="flakes" aria-hidden="true"></canvas><header><div class="logo"><img src="/assets/hero.png" alt=""><span>BANANA <em>LOT</em></span></div><button class="chip" id="wallet" onclick="run('balance')">Баланс</button><button class="plus" onclick="run('shop')" aria-label="Пополнить">+</button><button class="avatar" onclick="run('profile')" aria-label="Мой профиль"><img src="/assets/avatar.jpg" alt=""></button></header>
 <main><p>Загрузка…</p></main><nav></nav><div hidden id="error"></div>
-<script src="https://telegram.org/js/telegram-web-app.js?61"></script>
+<script src="/winter.js"></script><script src="https://telegram.org/js/telegram-web-app.js?61"></script>
 <script>
 const tg=window.Telegram?.WebApp, el=(tag,c='',t='')=>{let e=document.createElement(tag);e.className=c;e.textContent=t;return e},q=s=>document.querySelector(s),main=q('main'),nav=q('nav')
 const marks='🍌 🎰 🎲 🃏 💣 🎯 🪙 🎁 🍀 ⭐ 😢 🏠 💰 👤 🏆 📅 👑 📊 👥 🎮 💳 📣 🛠 📋 🔑'.split(' ')
-const details={roulette:['Колесо','#623356'],dice:['Сумма','#275a78'],blackjack:['21 очко','#23604f'],mines:['Поле 5 × 5','#783e37'],darts:['Мишень','#563884'],coin:['Орёл / решка','#276165'],chest:['Приз','#754a28'],lucky:['Клевер','#496636']}
 let state={},busy=false,timer,tab='start'
 function pic(src,cls=''){let i=el('img',cls);i.src=src;i.alt='';return i}
 function btn(label,fn,cls=''){let b=el('button',cls);b.type='button';b.onclick=fn;let idx=marks.indexOf(label.split(' ')[0]);if(idx>=0&&label.includes(' ')){b.append(pic('/emoji/'+idx+'.png','icon'));label=label.slice(label.indexOf(' ')+1)}b.append(label);return b}
 function say(s){let e=q('#error');e.textContent=s;e.hidden=false;clearTimeout(timer);timer=setTimeout(()=>e.hidden=true,4000)}
 const num=n=>n.toLocaleString('ru-RU')
-function home(){
- let h=el('div','hero');h.append(pic('/assets/hero.png'),el('small','','Мой баланс · 🍌'),el('strong','',num(state.balance)),btn('＋  Пополнить',()=>run('shop'),'gold'));main.append(h)
- if(state.text.includes('победил в турнире'))main.append(el('p','',state.text.split('\n')[0]))
- let gift=btn('',()=>run('bonus'),'bonus');let t=el('span','','Ежедневные бонусы');t.append(el('small','','Посмотреть доступные награды'));gift.append(pic('/emoji/7.png','icon'),t,el('span','','›'));main.append(gift)
- let head=el('div','line');head.append(el('h2','','Игры'),el('small','','Доступно · '+state.games.length));main.append(head)
- let grid=el('div','grid')
- for(const [name,key] of state.games){let [sub,color]=details[key],i=marks.indexOf(name.split(' ')[0]),b=btn('',()=>run(key),'tile');b.style.setProperty('--tone',color);let title=el('span');title.append(el('b','',name.slice(name.indexOf(' ')+1)),el('small','',sub));b.append(title,pic('/emoji/'+i+'.png'));grid.append(b)}
- main.append(grid,el('p','note','18+  ·  Игровые баллы без вывода'))
-}
 const links=[['start','Игры','M3 16L5 8Q6 5 10 6H14Q18 5 19 8L21 16Q21 21 16 16H8Q3 21 3 16 M7 11H11M9 9V13M15 12H15.2M17 10H17.2'],['bonus','Бонусы','M3 9H21V13H3Z M5 13V21H19V13 M12 9V21 M12 9C-1 8 8 -4 12 9C25 8 16 -4 12 9'],['top','Турнир','M6 4H18V9Q18 15 12 15Q6 15 6 9Z M6 6H2Q2 12 7 12M18 6H22Q22 12 17 12M12 15V20M8 21H16'],['profile','Профиль','M16 7A4 4 0 1 1 8 7A4 4 0 1 1 16 7 M4 21Q4 14 12 14Q20 14 20 21'],['/admin','Админка','M12 2L21 6V12Q20 18 12 22Q4 18 3 12V6Z M8 12L11 15L16 9']]
 function render(action){
- main.replaceChildren();nav.replaceChildren();q('.demo').hidden=!state.demo;q('#wallet').textContent=num(state.balance)+' 🍌  +'
+ main.replaceChildren();nav.replaceChildren();q('.demo').hidden=!state.demo;q('#wallet').textContent='🍌 '+num(state.balance)
  let admin=!!state.section
  if(admin)tab='/admin';else if(links.some(x=>x[0]===action))tab=action;else if(!['daily','spin'].includes(action))tab=['balance','shop','terms','ref','emoji','last','help'].includes(action)?'profile':'start'
  for(const [key,name,path] of links.slice(0,state.admin?5:4)){
- let b=btn(name,()=>run(key,key==='/admin'),tab===key?'active':'');b.insertAdjacentHTML('afterbegin','<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>');nav.append(b)}
+ let b=btn('',()=>run(key,key==='/admin'),tab===key?'active':'');b.setAttribute('aria-label',name);b.title=name;b.insertAdjacentHTML('afterbegin','<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>');nav.append(b)}
  if(state.src==='/assets/00start.png')return home()
+ if(!admin && playScreen(action))return
+ if(!admin)heading(({'bonus':'Бонусы','shop':'Пополнение','balance':'Баланс','profile':'Профиль','top':'Турнир','terms':'Условия','ref':'Друзья','help':'Правила','emoji':'Эмодзи','last':'Результат','daily':'Бонус'})[action]||'Banana Lot')
  let p=el('div','panel')
  if(state.src)p.append(pic(state.src,'banner'+(state.src.endsWith('.gif')?' gif':'')))
  p.append(el('p','',state.text));main.append(p)
@@ -71,9 +63,9 @@ async function run(action,admin=false){
  if(r.status===409){busy=false;say('Состояние изменилось. Обновляем меню.');return run('start')}
  if(r.status===422)return say((await r.json()).error)
  if(!r.ok)throw Error()
- state=await r.json();render(action);window.scrollTo(0,0)
+ state=await r.json();render(action);if(!action.startsWith('move ')||state.reveal)window.scrollTo(0,0)
  if(state.invoice){busy=false;tg.openInvoice(state.invoice,status=>{if(status==='paid')setTimeout(()=>run('balance'),900);else run('balance')})}
  }catch{say('Не удалось выполнить запрос. Проверь связь и открой меню.')}finally{busy=false}
 }
-tg?.ready();tg?.expand();run('start')
+tg?.ready();tg?.expand();snow();run('start')
 </script></body></html>

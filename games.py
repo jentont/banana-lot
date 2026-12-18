@@ -70,25 +70,31 @@ def deal(state, game, bet, choice, free=False, odds=ODDS):
         return
     if game=='roulette':
         m=rng.choices([2,3,5,17,50],odds[game])[0]
+        r['reveal']=m
         return f'🎰 ×{m}',bet*m
     if game=='dice':
         a,b=rng.randint(1,6),rng.randint(1,6)
         n=a+b
+        r['reveal']=[a,b]
         hit={'even':n%2==0,'odd':n%2==1,'lt':n<7,'gt':n>7}.get(choice,str(n)==choice)
         return f'{chr(9855+a)}  {chr(9855+b)}   {a} + {b} = {n}',bet*(4 if choice.isdigit() else 2)*hit
     if game=='coin':
         side=rng.randrange(2)
+        r['reveal']=side
         n=state['coin']=state.get('coin',0)+1 if str(side)==choice else 0
         if n==5:
             state['coin']=0
         return ('Орёл','Решка')[side]+f' · серия {n}/5 '+('🟡'*n+'⚪'*(5-n)),bet*{0:0,3:5,5:15}.get(n,2)
     if game=='chest':
         prize=rng.choices([10,50,200,1000,10000],odds[game])[0]
+        r['reveal']=prize
         return f'Сундук №{choice} открыт · {prize} 🍌',prize
     if game=='lucky':
         n=rng.choices(range(4),odds[game])[0]
+        r['reveal']=n
         return f'Карта №{choice} · '+('🍀'*n or 'Пустая карта'),bet*[0,2,5,20][n]
     n=rng.choices(range(4),odds[game])[0]
+    r['reveal']=n
     return ['Центр','Кольцо','Поле','Мимо'][n],bet*[10,4,3,0][n]//2
 
 def advance(r,action):

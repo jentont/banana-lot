@@ -52,3 +52,29 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(order['invoice'])
         self.assertEqual(self.bot.create_invoice_link.await_args.kwargs['currency'],'XTR')
         self.assertEqual(order['balance'],0)
+    async def test_mine_reveal(self):
+        menu=await self.send('bonus')
+        await self.send('daily',nonce=menu['nonce'])
+        start=await self.send('mines 10')
+        data=await self.send('play mines 10 3',nonce=start['nonce'])
+        self.assertEqual(data['turn'],dict(game='mines',bet=10,count=3,opened=[]))
+        self.assertIsNone(data['reveal'])
+        bombs=self.store.load(1)['round']['bombs']
+        final=await self.send(f'move {bombs[0]}',nonce=data['nonce'])
+        self.assertIsNone(final['turn'])
+        self.assertEqual(final['reveal']['bombs'],bombs)
+        self.assertIsNone((await self.send('start'))['reveal'])
+
+    async def test_hidden_card(self):
+        from unittest.mock import patch
+        menu=await self.send('bonus')
+        await self.send('daily',nonce=menu['nonce'])
+        start=await self.send('blackjack 10')
+        with patch('games.rng.shuffle',return_value=None):
+            data=await self.send('play blackjack 10 go',nonce=start['nonce'])
+        self.assertIsNone(data['reveal'])
+        self.assertEqual(len(data['turn']['dealer']),1)
+        self.assertNotIn('deck',data['turn'])
+        final=await self.send('move stand',nonce=data['nonce'])
+        self.assertGreaterEqual(len(final['reveal']['dealer']),2)
+        self.assertNotIn('deck',final['reveal'])

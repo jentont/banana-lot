@@ -11,8 +11,10 @@ from store import Store, TERMS, HOME
 
 ROOT = Path(__file__).resolve().parent
 FILES = {'/'+p.relative_to(ROOT).as_posix():p for folder in ('assets','emoji')
-         for p in (ROOT/folder).iterdir() if p.suffix in ('.png','.jpg','.webm','.gif')}
+         for p in (ROOT/folder).iterdir() if p.suffix in ('.png','.jpg','.webm','.gif','.ttf')}
 FILES['/']=ROOT/'mini.html'
+FILES['/winter.css']=ROOT/'winter.css'
+FILES['/winter.js']=ROOT/'winter.js'
 CARDS={k:next(s for s in FILES if s.endswith(k+'.png') and s.startswith('/assets/0')) for k in ('start',*names)}
 CARDS.update(win='/assets/win.gif',loss='/assets/loss.gif')
 NAV={'start','games','profile','bonus','shop','balance','terms','top','resume','last','help','ref','emoji'}
@@ -99,7 +101,17 @@ def application(store,bot,owners,origin,*,demo=False):
             routes[u]=(nonce,{v for _,v in buttons})
             src=CARDS.get(asset)
         user=store.load(u)
-        return web.json_response(dict(text=text,buttons=buttons,src=src,section=section,field=field,
+        # Never expose hidden cards or mine positions during a live round.
+        turn=None
+        current=user.get('round')
+        if not section and current and any(cmd.startswith('move ') for _,cmd in buttons):
+            turn=dict(game=current['game'],bet=current['bet'])
+            if current['game']=='mines':
+                turn.update(opened=current['opened'],count=len(current['bombs']))
+            else:
+                turn.update(player=current['player'],dealer=current['dealer'][:1])
+        reveal=user.get('reveal') if not section else None
+        return web.json_response(dict(turn=turn,reveal=reveal,text=text,buttons=buttons,src=src,section=section,field=field,
             nonce=routes.get(u,('',))[0],admin=admin,demo=demo,balance=user['balance'],streak=user['streak'],
             active=bool(user.get('round')),games=[(v,k) for k,v in names.items() if k not in store.config()['disabled']],
             invoice=invoice,link=link),headers={'Cache-Control':'no-store'})

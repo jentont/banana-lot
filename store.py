@@ -103,6 +103,7 @@ class Store:
             return text,buttons,asset,s['nonce']
 
     def page(self,u,s,action,username,end,weekend):
+        s.pop('reveal',None)
         cmd,*args=action.split()
         bal=f"💰 {s['balance']} 🍌 · Серия {s['streak']}"
         now=int(time.time())
@@ -208,6 +209,11 @@ class Store:
         elif prize<cost:
             s['streak']=0
         self.db.execute('INSERT INTO rounds VALUES(?,?,?,?,?)',(u,game,cost,prize,now))
+        s['reveal']={'game':game,'cost':cost,'prize':prize,'value':r.get('reveal')}
+        if game=='blackjack':
+            s['reveal'].update(player=r['player'],dealer=r['dealer'])
+        if game=='mines':
+            s['reveal'].update(opened=r['opened'],bombs=r['bombs'])
         s['balance']+=prize
         s['round']=None
         asset='win' if prize>cost else 'loss' if prize<cost else None
