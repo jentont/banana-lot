@@ -9,12 +9,12 @@ HOME=[('🏠 Меню','start'),('💰 Баланс','balance')]
 MENU=[('🎰 Выбрать игру','games'),('📅 Бонусы','bonus'),('⭐ Пополнить','shop'),('👤 Мой профиль','profile')]
 CATALOG=[(v,k) for k,v in names.items()]+HOME[:1]
 BONUS=[('📅 Получить 10 🍌','daily')]+HOME[:1]
-PROFILE=[('🏆 Лидеры','leaders'),('💬 Тикеты','tickets'),('💰 Баланс','balance'),('Последняя игра','last'),('👤 Друзья','ref'),('🏆 Турнир','top'),('🍌 Эмодзи','emoji'),('Правила','help'),('Условия','terms')]+HOME[:1]
-TERMS='1 ⭐ = 1 🍌. Бананы действуют только здесь, без вывода, обмена или передачи. Ставка списывается при старте. Выплата включает ставку. Покупая, принимаешь эти условия. Вопросы и возвраты — '+SUPPORT
+PROFILE=[('Вывод','withdraw'),('🏆 Лидеры','leaders'),('💬 Тикеты','tickets'),('💰 Баланс','balance'),('Последняя игра','last'),('👤 Друзья','ref'),('🏆 Турнир','top'),('🍌 Эмодзи','emoji'),('Правила','help'),('Условия','terms')]+HOME[:1]
+TERMS='1 ⭐ = 1 🍌. Бананы действуют в игре, заявки на ручной вывод от 500 🍌 через /withdraw. Ставка списывается при старте. Выплата включает ставку. Покупая, принимаешь эти условия. Вопросы и возвраты — '+SUPPORT
 
-POLICY="""Условия Banana Lot · редакция 1
+POLICY="""Условия Banana Lot · редакция 2
 
-Только для совершеннолетних там, где это разрешено. Можно играть бесплатно. Бананы — игровые очки без перевода, обмена и вывода. Они не имеют денежной стоимости.
+Только для совершеннолетних там, где это разрешено. Можно играть бесплатно. Заявка на ручной вывод от 500 🍌 списывает резерв с доступного баланса. При отказе резерв возвращается. Одобрение не означает выдачу. Способ и условия выдачи уточни у @rifonv до покупки. Автоматической конвертации в Stars нет.
 
 За 1 ⭐ начисляется 1 🍌 после подтверждения Telegram. Перед оплатой проверь сумму. Поддержка и запросы на возврат — @rifonv или /paysupport. Приложи чек и ID операции. Не отправляй пароли и коды.
 
@@ -24,7 +24,7 @@ POLICY="""Условия Banana Lot · редакция 1
 class Store:
     def __init__(self,path):
         self.db=sqlite3.connect(path)
-        self.withdrawals=False
+        self.withdrawals=True
         self.db.executescript(tickets.SCHEMA)
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,data TEXT);
@@ -59,7 +59,7 @@ class Store:
     def save(self,u,s):
         self.db.execute('REPLACE INTO users VALUES(?,?)',(u,json.dumps(s)))
     def check(self,u,key,amount,currency):
-        if currency!='XTR' or self.load(u).get('blocked') or self.load(u).get('policy')!=1:
+        if currency!='XTR' or self.load(u).get('blocked') or self.load(u).get('policy')!=2:
             return False
         with self.db:
             return bool(self.db.execute("UPDATE orders SET status='approved' WHERE id=? AND uid=? AND amount=? AND status='new'",(key,u,amount)).rowcount)
@@ -119,6 +119,7 @@ class Store:
     def page(self,u,s,action,username,end,weekend):
         s.pop('reveal',None)
         form=s.pop('form',None)
+        if action!='reserve':s.pop('reserve',None)
         cmd,*args=action.split()
         if cmd=='submit':s['pending']=form
         bal=f"💰 {s['balance']} 🍌 · Серия {s['streak']}"
@@ -129,7 +130,7 @@ class Store:
             return ('Рассылки отключены. /subscribe — включить.' if s['optout'] else 'Рассылки включены. /stop — отключить.'),HOME,None
         if cmd not in ('help','terms','paysupport') and s.get('blocked') and not (s.get('round') and cmd in ('resume','move','start')):
             return 'Доступ приостановлен. Поддержка '+SUPPORT,[],None
-        if cmd in ('tickets','ticket','support','withdraw','submit'):
+        if cmd in ('tickets','ticket','support','withdraw','submit','reserve'):
             return tickets.user_page(self,u,s,cmd,action.partition(' ')[2].strip())
         if not s.get('round'):
             target=args[0] if cmd=='play' and args else cmd
@@ -164,13 +165,13 @@ class Store:
             rows=self.db.execute('SELECT uid,points FROM tournament WHERE day=? ORDER BY points DESC,uid LIMIT 10',(end,))
             return '🏆 Сб–Вс, Москва. За каждую прибыльную игру — 1 очко. Первое место получает 1 000 🍌. При равенстве выигрывает меньший ID.\n'+'\n'.join(f"{i}. {'Ты' if user==u else 'Игрок '+str(user)[-4:]} · {pts}" for i,(user,pts) in enumerate(rows,1)),[('Лидеры','leaders')]+HOME,None
         if cmd in ('balance','shop'):
-            return bal+'\n'+TERMS,[(f'⭐ {n}',f'buy {n}') for n in PACKS]+[('📅 Бонус','daily')]+HOME[:1],''
+            return bal+'\n'+TERMS,[(f'⭐ {n}',f'buy {n}') for n in PACKS]+[('Вывод','withdraw'),('📅 Бонус','daily')]+HOME[:1],''
         if cmd in ('buy','accept') and args and args[0] in map(str,PACKS):
-            if s.get('policy')!=1:
-                if cmd!='accept' or s.get('offer')!=args[0]:
-                    s['offer']=args[0]
+            if s.get('policy')!=2:
+                if cmd!='accept' or s.get('offer')!='v2:'+args[0]:
+                    s['offer']='v2:'+args[0]
                     return POLICY+'\n\nВыбрано '+args[0]+' ⭐. Подтверждение откроет счёт.',[('Мне есть 18, условия принимаю','accept '+args[0]),('Отмена','start')],None
-                s.update(policy=1,accepted=now)
+                s.update(policy=2,accepted=now)
                 s.pop('offer',None)
             key=secrets.token_hex(16)
             self.db.execute("INSERT INTO orders VALUES(?,?,?,'new')",(key,u,int(args[0])))

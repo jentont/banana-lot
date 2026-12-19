@@ -122,7 +122,7 @@ class Hub:
             cmd=words[0].lstrip('/').split('@')[0].lower() if words else 'start'
             if cmd=='id':
                 return await self.bot.send_message(u,str(u))
-            if cmd in ('move','play','buy','accept') or not cmd:
+            if cmd in ('move','play','buy','accept','reserve','submit') or not cmd:
                 cmd='start'
             action=' '.join([cmd,*words[1:]])
             if not quick and m.text and not m.text.startswith('/') and self.store.load(u).get('form'):
@@ -191,7 +191,7 @@ async def main():
             hub.panel.icons.update(await admin_pack(bot,owner))
         except TelegramError as e:
             print('Admin emoji:',type(e).__name__)
-        commands=dict(start='Главное меню',balance='Баланс',shop='Пополнить за Stars',games='Игры',daily='Бонус',leaders='Лидеры',tickets='Тикеты',resume='Продолжить',last='Результат',emoji='Эмодзи',ref='Друзья',top='Турнир',help='Правила',terms='Условия',paysupport='Поддержка',id='Мой ID',bonus='Бонусы',profile='Профиль',stop='Отключить рассылки',subscribe='Включить рассылки',**names)
+        commands=dict(start='Главное меню',balance='Баланс',shop='Пополнить за Stars',games='Игры',daily='Бонус',leaders='Лидеры',tickets='Тикеты',withdraw='Вывод от 500 🍌',resume='Продолжить',last='Результат',emoji='Эмодзи',ref='Друзья',top='Турнир',help='Правила',terms='Условия',paysupport='Поддержка',id='Мой ID',bonus='Бонусы',profile='Профиль',stop='Отключить рассылки',subscribe='Включить рассылки',**names)
         await bot.set_my_commands([BotCommand(k,v) for k,v in commands.items()])
         from mailer import deliver
         worker=asyncio.create_task(deliver(bot,db))

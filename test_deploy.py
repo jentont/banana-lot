@@ -111,3 +111,27 @@ class OwnerTests(unittest.TestCase):
         self.assertTrue(Panel(None,db,(1,2)).allowed(3))
         self.assertEqual(Panel(None,db,(1,2,3)).second(),0)
         self.assertFalse(Panel(None,db,(1,2)).allowed(3))
+
+class WithdrawalChatTest(unittest.IsolatedAsyncioTestCase):
+    async def test_private_chat_reserve_and_reject(self):
+        bot=NS(username='bot',send_message=AsyncMock())
+        store=Store(':memory:')
+        self.addCleanup(store.db.close)
+        user=store.load(7)
+        user['balance']=500
+        with store.db:store.save(7,user)
+        hub=Hub(bot,store,{},'')
+        hub.panel=Panel(bot,store,5)
+        for event,text in enumerate(['/withdraw','500',None]):
+            m=NS(chat=NS(type='private',id=7),text=text,successful_payment=None)
+            callback=None
+            if text is None:
+                button=bot.send_message.call_args.kwargs['reply_markup'].inline_keyboard[0][0]
+                self.assertEqual(button.text,'Подтвердить')
+                callback=NS(data=button.callback_data,answer=AsyncMock())
+            await hub.update(NS(pre_checkout_query=None,callback_query=callback,effective_user=NS(id=7),effective_message=m,update_id=event))
+        self.assertEqual(store.load(7)['balance'],0)
+        result=hub.panel.process(5,'/admin')
+        for label in ('Выводы','№1','Отклонить','Подтвердить'):
+            result=hub.panel.process(5,next(value for title,value in result[1] if label in title))
+        self.assertEqual(store.load(7)['balance'],500)

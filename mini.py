@@ -17,7 +17,7 @@ FILES['/winter.css']=ROOT/'winter.css'
 FILES['/winter.js']=ROOT/'winter.js'
 CARDS={k:next(s for s in FILES if s.endswith(k+'.png') and s.startswith('/assets/0')) for k in ('start',*names) if k not in ('plinko','tower')}
 CARDS.update(win='/assets/win.gif',loss='/assets/loss.gif')
-NAV={'leaders','tickets','start','games','profile','bonus','shop','balance','terms','top','resume','last','help','ref','emoji'}
+NAV={'withdraw','leaders','tickets','start','games','profile','bonus','shop','balance','terms','top','resume','last','help','ref','emoji'}
 
 def identity(raw,token):
     try:
@@ -142,7 +142,6 @@ async def launch(bot,store,owners):
 
 if __name__=='__main__':
     demo_store=Store(':memory:')
-    demo_store.withdrawals=True
     demo_store.handle(2,'start',1,'BananaDemo')
     demo_user=demo_store.load(1)
     demo_user['balance']=1000

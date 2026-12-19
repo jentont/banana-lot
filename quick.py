@@ -4,7 +4,7 @@ from telegram import KeyboardButton, ReplyKeyboardMarkup
 ROWS = (
     (('🎰','Игры','games','primary'), ('📅','Бонусы','bonus','success')),
     (('💰','Баланс','balance','primary'), ('⭐','Пополнить','shop','success')),
-    (('🏠','Меню','start','primary'), ('👤','Профиль','profile','primary')),
+    (('🏠','Меню','start','primary'), ('👤','Профиль','profile','primary'), ('🍌','Вывод','withdraw','success')),
 )
 ADMIN = ('👑','Управление','admin','primary')
 ACTIONS = {text:cmd for row in (*ROWS,(ADMIN,)) for icon,title,cmd,_ in row

@@ -52,7 +52,7 @@ class PanelTest(unittest.TestCase):
         self.assertIn('условия принимаю',str(self.action('buy 10')))
         self.assertEqual(admin.db.execute('select count(*) from orders').fetchone()[0],0)
         self.assertEqual(self.action('accept 10')[2],'invoice')
-        self.assertEqual(admin.store.load(1)['policy'],1)
+        self.assertEqual(admin.store.load(1)['policy'],2)
 from telegram_admin import Panel
 class ChatTest(unittest.TestCase):
     def setUp(self):

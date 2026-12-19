@@ -148,23 +148,39 @@ class Panel:
             return self.store.load(uid)
         if cmd=='home':
             items=[('📊 Статистика','stats 7'),('👥 Игроки','users'),('🎮 Игры и шансы','games'),('💳 Платежи','pay'),('📣 Рассылки','mail'),('🛠 Инструменты','tools'),('📋 Журнал','log')]
-            count=sql("SELECT count(*) FROM tickets WHERE status='open' AND (amount=0 OR ?)",(owner,)).fetchone()[0]
+            count=sql("SELECT count(*) FROM tickets WHERE status='open' AND amount=0").fetchone()[0]
             items.append((f'Тикеты · {count}','queue'))
+            if owner:
+                withdrawals=sql("SELECT count(*) FROM tickets WHERE amount>0 AND status IN ('open','approved')").fetchone()[0]
+                items.append((f'Выводы · {withdrawals}','cash'))
             if owner:items.append(('🔑 Администраторы','admins'))
             return '👑 BANANA LOT\n\n'+('Владелец' if owner else 'Администратор')+f' · {u}\nИгр доступно {len(names)-len(cfg["disabled"])} из {len(names)}\n\n/start — вернуться к игре',items
-        if cmd=='queue':
-            rows=sql("SELECT id,amount FROM tickets WHERE status='open' AND (amount=0 OR ?) ORDER BY id LIMIT 12",(owner,))
-            items=[(f'№{i} · '+(f'{v} 🍌' if v else 'Поддержка'),f'case {i}') for i,v in rows]
-            return 'Очередь · сначала старые' if items else 'Очередь пуста',items+BACK
+        if cmd in ('cash','queue'):
+            if cmd=='cash' and not owner:raise ValueError('Только владелец.')
+            offset=int(arg or 0)
+            rows=sql("SELECT id,amount,status FROM tickets WHERE status IN ('open','approved') AND (amount>0)=? ORDER BY id LIMIT 11 OFFSET ?",(cmd=='cash',offset)).fetchall()
+            items=[(f'№{i} · '+('✓ ' if state=='approved' else '')+(f'{v} 🍌' if v else 'Поддержка'),f'case {i}') for i,v,state in rows[:10]]
+            if offset:items.append(('Назад',f'{cmd} {offset-10}'))
+            if len(rows)>10:items.append(('Дальше',f'{cmd} {offset+10}'))
+            return ('Выводы · ✓ ожидает выдачи' if cmd=='cash' else 'Поддержка') if items else 'Очередь пуста',items+BACK
         if cmd=='case':
-            row=sql("SELECT uid,body,amount FROM tickets WHERE id=? AND status='open'",(arg,)).fetchone()
+            row=sql("SELECT uid,body,amount,status,created FROM tickets WHERE id=? AND status IN ('open','approved')",(arg,)).fetchone()
             if not row or (row[2] and not owner):raise ValueError('Недоступно.')
-            uid,body,amount=row
-            items=[('Ответить','reply '+arg)] if not amount else [('Уже выдано','paid '+arg),('Вернуть резерв','rejected '+arg)]
-            return f'№{arg} · ID {uid}\n{body}',items+[('Очередь','queue')]+BACK
+            uid,body,amount,state,created=row
+            info=f'№{arg} · {stamp(created)} МСК\nID {uid}\n{body}\n{tickets.STATUS[state]}'
+            if not amount:return info,[('Ответить','reply '+arg),('Очередь','queue')]+BACK
+            if state=='open':
+                items=[('Одобрить','approved '+arg),('Отклонить','rejected '+arg)]
+            else:
+                actor=sql('SELECT actor FROM approvals WHERE ticket=?',(arg,)).fetchone()[0]
+                info+=f'\nОтветственный · {actor}'
+                items=[('Выдано вручную','paid '+arg),('Отменить и вернуть','refund '+arg)] if actor==u else []
+            return info,items+[('Выводы','cash')]+BACK
         if cmd=='reply':return ask('Ответ игроку до 600 символов','reply '+arg)
-        if cmd in ('paid','rejected') and owner:
-            return confirm(f'Заявка №{arg}. '+('Подтверждаешь, что уже выдал вручную?' if cmd=='paid' else 'Вернуть резерв игроку?'),dict(cmd='ticket',id=arg,status=cmd,answer=''))
+        if cmd in ('approved','paid','rejected','refund') and owner:
+            uid,amount=sql('SELECT uid,amount FROM tickets WHERE id=?',(arg,)).fetchone()
+            question={'approved':'Одобрить? После ручной выдачи отметь заявку выданной.','paid':'Ты уже выдал вручную?','rejected':'Отклонить и вернуть резерв?','refund':'Выдачи не было? Вернуть резерв?'}[cmd]
+            return confirm(f'№{arg} · ID {uid} · {amount} 🍌\n'+question,dict(cmd='ticket',id=arg,status='rejected' if cmd=='refund' else cmd,answer='',expected='approved' if cmd in ('paid','refund') else 'open'))
         if cmd=='stats':
             days=int(arg)
             start=((now()+10800)//86400+1-days)*86400-10800
@@ -262,7 +278,8 @@ class Panel:
         if cmd=='yes':
             a=prev['confirm']
             if a['cmd']=='ticket':
-                tickets.resolve(self.store,u,a['id'],a['status'],a['answer'],owner)
+                tickets.resolve(self.store,u,a['id'],a['status'],a['answer'],owner,a.get('expected','open'))
+                if a['status']!='answered':return tickets.STATUS[a['status']],[('Выводы','cash')]+BACK
                 return 'Тикет обработан.',[('Очередь','queue')]+BACK
             if a['cmd']=='role' and owner:
                 if self.second()!=a['expected']:raise ValueError('Список администраторов изменился.')

@@ -11,10 +11,13 @@ class Updates(unittest.TestCase):
         s=db.load(7)
         s['balance']=600
         with db.db:db.save(7,s)
+        db.withdrawals=False
         with self.assertRaises(ValueError):db.handle(7,'withdraw',1,'demo')
         db.withdrawals=True
         db.handle(7,'withdraw',2,'demo')
         db.handle(7,'submit 500',3,'demo')
+        self.assertEqual(db.load(7)['balance'],600)
+        db.handle(7,'reserve',6,'demo')
         self.assertEqual(db.load(7)['balance'],100)
         with self.assertRaises(ValueError):resolve(db,9,1,'paid','',False)
         resolve(db,1,1,'rejected','',True)
@@ -22,7 +25,13 @@ class Updates(unittest.TestCase):
         self.assertEqual(db.load(7)['balance'],600)
         db.handle(7,'withdraw',4,'demo')
         db.handle(7,'submit 500',5,'demo')
-        resolve(db,1,2,'paid','',True)
+        db.handle(7,'reserve',7,'demo')
+        with self.assertRaises(ValueError):resolve(db,1,2,'paid','',True)
+        resolve(db,1,2,'approved','',True)
+        with self.assertRaises(ValueError):resolve(db,2,2,'paid','',True,'approved')
+        with self.assertRaises(ValueError):resolve(db,2,2,'rejected','',True)
+        resolve(db,1,2,'paid','',True,'approved')
+        with self.assertRaises(ValueError):resolve(db,1,2,'rejected','',True,'approved')
         self.assertEqual(db.load(7)['balance'],100)
 
     def test_default_returns(self):

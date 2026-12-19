@@ -112,3 +112,20 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
         result=await self.send('move take',nonce=m['nonce'])
         self.assertEqual(result['balance'],14)
         self.assertIn('Ты · 1',(await self.send('leaders'))['text'])
+    async def test_withdrawal_buttons(self):
+        user=self.store.load(2)
+        user['balance']=700
+        with self.store.db:self.store.save(2,user)
+        form=await self.send('withdraw',2)
+        await self.send('submit 499',2,nonce=form['nonce'],status=422)
+        offer=await self.send('submit 500',2,nonce=form['nonce'])
+        self.assertEqual(offer['balance'],700)
+        receipt=await self.send('reserve',2,nonce=offer['nonce'])
+        self.assertEqual(receipt['balance'],200)
+        await self.send('reserve',2,nonce=offer['nonce'],status=409)
+        panel=await self.send('/admin',admin=True)
+        for label in ('Выводы','№1','Одобрить','Подтвердить','Выводы','№1','Выдано вручную','Подтвердить'):
+            panel=await self.send(next(v for k,v in panel['buttons'] if label in k),admin=True)
+        self.assertEqual(panel['text'],'Выдано')
+        self.assertEqual(self.store.load(2)['balance'],200)
+        self.assertIn('Выдано',str((await self.send('tickets',2))['buttons']))
