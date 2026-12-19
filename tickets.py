@@ -2,6 +2,12 @@
 import time
 
 SCHEMA="""
+CREATE TABLE IF NOT EXISTS withdrawal_alerts(
+ id INTEGER PRIMARY KEY, ticket INTEGER NOT NULL, chat INTEGER NOT NULL,
+ kind TEXT NOT NULL, event TEXT NOT NULL, mid INTEGER,
+ attempts INTEGER NOT NULL DEFAULT 0, due INTEGER NOT NULL DEFAULT 0,
+ UNIQUE(ticket,chat,kind,event));
+CREATE INDEX IF NOT EXISTS alerts_ready ON withdrawal_alerts(due,id) WHERE due>=0;
 CREATE TABLE IF NOT EXISTS approvals(ticket INTEGER PRIMARY KEY,actor INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS tickets(
  id INTEGER PRIMARY KEY, uid INTEGER NOT NULL, body TEXT NOT NULL,
@@ -12,6 +18,14 @@ CREATE INDEX IF NOT EXISTS ticket_state ON tickets(status,id);
 """
 STATUS={'approved':'Одобрено · ожидает выдачи','open':'В очереди','answered':'Ответ получен','paid':'Выдано','rejected':'Отклонено'}
 BACK=[('Мои тикеты','tickets'),('Меню','start')]
+
+def enqueue(store,tid,uid,status):
+    # Part of the ticket transaction. Delivery only runs after control returns to asyncio.
+    recipients=[] if status=='open' else [(uid,'player')]
+    recipients.extend((owner,'owner') for owner in sorted(store.owners))
+    store.db.executemany('INSERT INTO withdrawal_alerts(ticket,chat,kind,event) VALUES(?,?,?,?)',
+                         [(tid,chat,kind,status) for chat,kind in recipients])
+    store.alert_ready.set()
 
 def user_page(store,u,s,cmd,arg):
     sql=store.db.execute
@@ -56,6 +70,7 @@ def user_page(store,u,s,cmd,arg):
         if sql("SELECT count(*) FROM tickets WHERE uid=? AND status IN ('open','approved')",(u,)).fetchone()[0]>=3:
             raise ValueError('Уже есть три открытых обращения.')
         tid=sql('INSERT INTO tickets(uid,body,amount,created) VALUES(?,?,?,?)',(u,arg,amount,int(time.time()))).lastrowid
+        if amount:enqueue(store,tid,u,'open')
         return f'Заявка №{tid} принята. Ответ появится в разделе «Тикеты».',BACK,None
 
 def resolve(store,actor,tid,status,answer,owner,expected='open'):
@@ -79,6 +94,7 @@ def resolve(store,actor,tid,status,answer,owner,expected='open'):
         sql("UPDATE tickets SET status=?,answer=? WHERE id=?",(status,answer,tid))
         s=store.load(uid)
         if status=='rejected':s['balance']+=amount
-        s['notice']=f'Тикет №{tid} · {STATUS[status]} · /tickets'
+        if amount:enqueue(store,tid,uid,status)
+        else:s['notice']=f'Тикет №{tid} · {STATUS[status]} · /tickets'
         store.save(uid,s)
         sql('INSERT INTO audit VALUES(?,?)',(int(time.time()),f'{actor} · тикет {tid} · {status} · {amount}'))

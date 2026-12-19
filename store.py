@@ -1,3 +1,4 @@
+import asyncio
 import tickets
 import json, sqlite3, time, secrets
 from datetime import datetime, timezone, timedelta
@@ -22,7 +23,9 @@ POLICY="""Условия Banana Lot · редакция 2
 
 Бот хранит Telegram ID, баланс, историю партий, платежей и действий для работы сервиса. Вопросы о данных и удалении аккаунта — @rifonv. /stop отключает рассылки. /help — правила."""
 class Store:
-    def __init__(self,path):
+    def __init__(self,path,owners=()):
+        self.owners=frozenset(owners)
+        self.alert_ready=asyncio.Event()
         self.db=sqlite3.connect(path)
         self.withdrawals=True
         self.db.executescript(tickets.SCHEMA)

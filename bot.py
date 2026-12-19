@@ -100,6 +100,11 @@ class Hub:
             return
         u=update.effective_user.id
         query=update.callback_query
+        if query and (query.data or '').startswith('wd:'):
+            from withdrawal_alerts import decide
+            if m.chat.id==u:
+                await decide(query,u,self.store)
+            return
         quick=ACTIONS.get((m.text or '').strip()) if not query and not m.successful_payment else None
         if quick and hasattr(self,'panel'):
             self.panel.sessions.pop(u,None)
@@ -168,11 +173,13 @@ async def main():
         print('OWNER_ID missing: administration disabled.')
     async with Bot(token) as bot:
         path=database_path()
-        db=Store(path)
+        db=Store(path,owners)
         (path.parent/'.banana-initialized').touch()
         backup(path)
         backup_worker=asyncio.create_task(periodic_backup(path))
         print('Connected @'+bot.username)
+        from withdrawal_alerts import deliver as deliver_alerts
+        alert_worker=asyncio.create_task(deliver_alerts(bot,db))
         from mini import launch
         mini_runner=await launch(bot,db,owners)
         from branding import apply_profile,admin_pack
