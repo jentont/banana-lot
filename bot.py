@@ -10,7 +10,7 @@ from store import Store, HOME, TERMS, names, MENU, BONUS
 
 ROOT=Path(__file__).resolve().parent
 ICONS='🍌 🎰 🎲 🃏 💣 🎯 🪙 🎁 🍀 ⭐ 😢 🏠 💰 👤 🏆 📅'.split()
-media={k:next((ROOT/'assets').glob('*'+k+'.png')) for k in ['start',*names]}
+media={k:next((ROOT/'assets').glob('*'+k+'.png')) for k in ['start',*names] if k not in ('plinko','tower')}
 media.update({k:ROOT/'assets'/(k+'.gif') for k in ['win','loss']})
 
 async def pack(bot,owner):
@@ -72,7 +72,7 @@ class Hub:
             kb=keyboard(panel.icons if admin and not plain else icons,admin)
         kw=dict(chat_id=u,parse_mode='HTML',reply_markup=kb)
         try:
-            if asset:
+            if asset in media:
                 data=self.files.get(asset) or media[asset].read_bytes()
                 if asset in ('win','loss'):
                     msg=await self.bot.send_animation(animation=data,filename=asset+'.gif',caption=caption,**kw)
@@ -125,6 +125,8 @@ class Hub:
             if cmd in ('move','play','buy','accept') or not cmd:
                 cmd='start'
             action=' '.join([cmd,*words[1:]])
+            if not quick and m.text and not m.text.startswith('/') and self.store.load(u).get('form'):
+                action='submit '+m.text.strip()
         try:
             result=self.store.handle(u,action,update.update_id,self.bot.username,nonce)
         except ValueError as e:
@@ -189,7 +191,7 @@ async def main():
             hub.panel.icons.update(await admin_pack(bot,owner))
         except TelegramError as e:
             print('Admin emoji:',type(e).__name__)
-        commands=dict(start='Главное меню',balance='Баланс',shop='Пополнить за Stars',games='Игры',daily='Бонус',spin='Бесплатный спин',resume='Продолжить',last='Результат',emoji='Эмодзи',ref='Друзья',top='Турнир',help='Правила',terms='Условия',paysupport='Поддержка',id='Мой ID',bonus='Бонусы',profile='Профиль',stop='Отключить рассылки',subscribe='Включить рассылки',**names)
+        commands=dict(start='Главное меню',balance='Баланс',shop='Пополнить за Stars',games='Игры',daily='Бонус',leaders='Лидеры',tickets='Тикеты',resume='Продолжить',last='Результат',emoji='Эмодзи',ref='Друзья',top='Турнир',help='Правила',terms='Условия',paysupport='Поддержка',id='Мой ID',bonus='Бонусы',profile='Профиль',stop='Отключить рассылки',subscribe='Включить рассылки',**names)
         await bot.set_my_commands([BotCommand(k,v) for k,v in commands.items()])
         from mailer import deliver
         worker=asyncio.create_task(deliver(bot,db))

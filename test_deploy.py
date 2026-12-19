@@ -29,7 +29,7 @@ class StorageTest(unittest.TestCase):
                 first.db.commit()
                 first.db.close()
                 second=Store(database_path(path/'release2'))
-                self.assertEqual(second.load(101)['balance'],90)
+                self.assertEqual(second.load(101)['balance'],0)
                 self.assertEqual(len(second.load(101)['round']['bombs']),3)
                 self.assertEqual(second.db.execute("select v from settings where k='second_admin'").fetchone()[0],'123')
                 second.db.close()
@@ -50,7 +50,7 @@ class StorageTest(unittest.TestCase):
             with patch.dict(os.environ,DATA_DIR=str(root/'data')):
                 p=database_path(root)
                 s=Store(p)
-                self.assertEqual(s.load(9)['balance'],100)
+                self.assertEqual(s.load(9)['balance'],10)
                 s.db.close()
                 for n in range(1,9):
                     (p.parent/'backups'/f'banana-2020-01-0{n}.sqlite3').touch()

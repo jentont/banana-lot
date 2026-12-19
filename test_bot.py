@@ -37,7 +37,9 @@ class Test(unittest.TestCase):
                         if game=='mines':
                             advance(r,next(str(i) for i in range(25) if i not in r['bombs']))
                             result=advance(r,'take')
-                            self.assertIn(result[1],(12,15,20))
+                            self.assertIn(result[1],(9,10,11))
+                        elif game=='tower':
+                            result=advance(r,'0') or advance(r,'take')
                         else:
                             result=advance(r,'hit') or advance(r,'stand')
                     self.assertGreaterEqual(result[1],0)
@@ -45,11 +47,11 @@ class Test(unittest.TestCase):
     def test_round(self):
         self.call('daily')
         self.call('daily')
-        self.assertEqual(self.db.load(1)['balance'],100)
+        self.assertEqual(self.db.load(1)['balance'],10)
         t,b,a,k=self.call('mines 10')
         self.call('play mines 10 5',1,k)
         self.call('play mines 10 5',1,k)
-        self.assertEqual(self.db.load(1)['balance'],90)
+        self.assertEqual(self.db.load(1)['balance'],0)
         r=self.db.load(1)['round']
         self.call('move '+str(r['bombs'][0]))
         self.assertIsNone(self.db.load(1)['round'])
@@ -70,7 +72,7 @@ class Test(unittest.TestCase):
         self.db.db.execute("INSERT INTO tournament VALUES('2020-01-05',1,5,0)")
         self.call('start')
         self.call('start')
-        self.assertEqual(self.db.load(1)['balance'],50000)
+        self.assertEqual(self.db.load(1)['balance'],1000)
     def test_pack(self):
         fake=SimpleNamespace(username='testbot',create_new_sticker_set=AsyncMock(),
            get_sticker_set=AsyncMock(side_effect=[BadRequest('STICKERSET_INVALID'),SimpleNamespace(stickers=[])]))

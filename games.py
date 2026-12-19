@@ -3,18 +3,18 @@ from secrets import SystemRandom
 
 
 rng = SystemRandom()
-names = dict(roulette="🎰 Рулетка", dice="🎲 Кости", blackjack="🃏 Блэкджек",
+names = dict(plinko="🔵 Плинко", tower="🏠 Tower", dice="🎲 Кости", blackjack="🃏 Блэкджек",
              mines="💣 Мины", darts="🎯 Дартс", coin="🪙 Монетка",
              chest="🎁 Сундук", lucky="🍀 Лаки банан")
+PLINKO=(600,250,140,75,40,75,140,250,600)
+PAYOUT={'chest':[0,100,200,400,800],'lucky':[0,150,350,1200],'darts':[400,170,110,0]}
 rules = {
-    'roulette': '×2 — 45% · ×3 — 30% · ×5 — 15% · ×17 — 8% · ×50 — 2%',
-    'dice': 'Сумма ×4 · чётность или сравнение с 7 ×2. На больше/меньше семёрка проигрывает.',
-    'blackjack': 'Блэкджек ×2,5 · победа ×2 · ничья — возврат. Дилер берёт до 17. Туз даёт 1 или 11.',
-    'mines': '1 / 3 / 5 мин. За каждую безопасную клетку сумма умножается на 1,2 / 1,5 / 2. Мина сжигает ставку.',
-    'darts': 'Центр ×5 — 5% · кольцо ×2 — 20% · поле ×1,5 — 35% · мимо — 40%',
-    'coin': '50/50. За верный ответ ×2, за 3-й подряд ×5, за 5-й ×15 и сброс серии.',
-    'chest': 'Фиксированные призы независимо от ставки. 10 — 50% · 50 — 30% · 200 — 15% · 1 000 — 4% · 10 000 — 1%',
-    'lucky': 'Пусто — 60% · 🍀 ×2 — 30% · 🍀🍀 ×5 — 9% · 🍀🍀🍀 ×20 — 1%'
+    'plinko': '8 отскоков, влево и вправо по 50%. Лунки слева направо — ×6 · 2,5 · 1,4 · 0,75 · 0,4 · 0,75 · 1,4 · 2,5 · 6.',
+    'tower': '8 этажей по три домика. Один из трёх опасен. После n пройденных этажей выплата ×0,94 × 1,5ⁿ. Забирай после любого этажа.',
+    'coin':'Орёл или решка — 50/50. Верный прогноз ×1,9.',
+    'dice': 'Точная сумма ×5,5 · чётность ×1,9 · больше или меньше 7 ×2,2 (7 проигрывает).',
+    'blackjack': 'Блэкджек ×2,2 · победа ×1,9 · ничья — возврат. Дилер берёт до 17. Туз даёт 1 или 11.',
+    'mines': '1, 3 или 5 мин. Выплата — 94% ставки, делённые на вероятность пройти весь выбранный путь. Мина сжигает ставку.',
 }
 
 def choices(game):
@@ -36,16 +36,23 @@ def score(hand):
     return total
 
 def mine_value(r):
-    factor = {1:12,3:15,5:20}[len(r['bombs'])]
-    n = len(r['opened'])
-    return r['bet'] * factor**n // 10**n
+    from math import comb
+    n=len(r['opened'])
+    m=len(r['bombs'])
+    if r.get('legacy'):
+        return r['bet']*{1:12,3:15,5:20}[m]**n//10**n
+    return r['bet']*94*comb(25,n)//(100*comb(25-m,n))
 
-ODDS={'roulette':[45,30,15,8,2],'chest':[50,30,15,4,1],'lucky':[60,30,9,1],'darts':[5,20,35,40]}
-LABELS={'roulette':['×2','×3','×5','×17','×50'],'chest':['10 🍌','50 🍌','200 🍌','1 000 🍌','10 000 🍌'],'lucky':['Пусто','×2','×5','×20'],'darts':['Центр ×5','Кольцо ×2','Поле ×1,5','Мимо']}
+def tower_value(r,n):
+    return r['bet']*94*3**n//(100*2**n)
+
+ODDS={'chest':[50,30,15,4,1],'lucky':[60,30,9,1],'darts':[5,20,35,40]}
+LABELS={k:[f'×{v/100:g}' for v in values] for k,values in PAYOUT.items()}
+LABELS['darts']=[a+' '+b for a,b in zip(['Центр','Кольцо','Поле','Мимо'],LABELS['darts'])]
 def description(game,odds):
     if game not in ODDS:
         return rules[game]
-    hint='Выбери один из трёх. Шансы одинаковы, приз не зависит от ставки.\n' if game=='chest' else 'Выбери карту. У всех трёх одинаковые шансы.\n' if game=='lucky' else ''
+    hint='Выбери один из трёх. Шансы одинаковы.\n' if game=='chest' else 'Выбери карту. У всех трёх одинаковые шансы.\n' if game=='lucky' else ''
     return hint+' · '.join(f'{a} — {b}%' for a,b in zip(LABELS[game],odds[game]))
 
 def deal(state, game, bet, choice, free=False, odds=ODDS):
@@ -53,11 +60,16 @@ def deal(state, game, bet, choice, free=False, odds=ODDS):
         raise ValueError('Выбери вариант на карточке.')
     if state.get('round') or not 10<=bet<=10000 or (not free and state['balance']<bet):
         raise ValueError('Проверь баланс, ставку и активную игру.')
-    if free and (game!='roulette' or bet!=10):
-        raise ValueError('Некорректный спин.')
-    if not free:
-        state['balance'] -= bet
-    r = state['round'] = dict(game=game,bet=bet,free=free)
+    if free:raise ValueError('Бесплатные спины отключены.')
+    state['balance'] -= bet
+    r = state['round'] = dict(game=game,bet=bet,free=False,version=2)
+    if game=='tower':
+        r['path']=[]
+        return
+    if game=='plinko':
+        path=r['reveal']=[rng.randrange(2) for _ in range(8)]
+        slot=sum(path)
+        return f'Лунка {slot+1} · ×{PLINKO[slot]/100:g}',bet*PLINKO[slot]//100
     if game=='mines':
         r.update(bombs=rng.sample(range(25),int(choice)),opened=[])
         return
@@ -68,36 +80,37 @@ def deal(state, game, bet, choice, free=False, odds=ODDS):
         if 21 in (score(r['player']),score(r['dealer'])):
             return advance(r,'stand')
         return
-    if game=='roulette':
-        m=rng.choices([2,3,5,17,50],odds[game])[0]
-        r['reveal']=m
-        return f'🎰 ×{m}',bet*m
     if game=='dice':
         a,b=rng.randint(1,6),rng.randint(1,6)
         n=a+b
         r['reveal']=[a,b]
         hit={'even':n%2==0,'odd':n%2==1,'lt':n<7,'gt':n>7}.get(choice,str(n)==choice)
-        return f'{chr(9855+a)}  {chr(9855+b)}   {a} + {b} = {n}',bet*(4 if choice.isdigit() else 2)*hit
+        return f'{chr(9855+a)}  {chr(9855+b)}   {a} + {b} = {n}',bet*(55 if choice.isdigit() else 19 if choice in ('even','odd') else 22)*hit//10
     if game=='coin':
         side=rng.randrange(2)
         r['reveal']=side
-        n=state['coin']=state.get('coin',0)+1 if str(side)==choice else 0
-        if n==5:
-            state['coin']=0
-        return ('Орёл','Решка')[side]+f' · серия {n}/5 '+('🟡'*n+'⚪'*(5-n)),bet*{0:0,3:5,5:15}.get(n,2)
+        return ('Орёл','Решка')[side],bet*19//10 if str(side)==choice else 0
     if game=='chest':
-        prize=rng.choices([10,50,200,1000,10000],odds[game])[0]
+        prize=bet*rng.choices(PAYOUT[game],odds[game])[0]//100
         r['reveal']=prize
         return f'Сундук №{choice} открыт · {prize} 🍌',prize
-    if game=='lucky':
-        n=rng.choices(range(4),odds[game])[0]
-        r['reveal']=n
-        return f'Карта №{choice} · '+('🍀'*n or 'Пустая карта'),bet*[0,2,5,20][n]
     n=rng.choices(range(4),odds[game])[0]
     r['reveal']=n
-    return ['Центр','Кольцо','Поле','Мимо'][n],bet*[10,4,3,0][n]//2
+    prize=bet*PAYOUT[game][n]//100
+    if game=='lucky':
+        return f'Карта №{choice} · '+('🍀'*n or 'Пустая карта'),prize
+    return ['Центр','Кольцо','Поле','Мимо'][n],prize
 
 def advance(r,action):
+    if r['game']=='tower':
+        n=len(r['path'])
+        if action=='take' and n:return 'Забрано на этаже '+str(n),tower_value(r,n)
+        if action not in ('0','1','2'):raise ValueError('Выбери домик.')
+        danger=rng.randrange(3)
+        r['path'].append([int(action),danger])
+        if int(action)==danger:return f'Ловушка на этаже {n+1}',0
+        if n==7:return 'Башня пройдена!',tower_value(r,8)
+        return
     if r['game']=='mines':
         if action=='take' and r['opened']:
             return '💰 Забрано',mine_value(r)
@@ -123,5 +136,7 @@ def advance(r,action):
         d.append(r['deck'].pop())
     y=score(d)
     m=0 if x>21 else 2 if x==y else 5 if natural else 4 if y>21 or x>y else 0
+    if r.get('version')==2:
+        return f"Ты · {' '.join(p)} ({x})\nДилер · {' '.join(d)} ({y})",r['bet']*{0:0,2:10,4:19,5:22}[m]//10
     return f"Ты · {' '.join(p)} ({x})\nДилер · {' '.join(d)} ({y})",r['bet']*m//2
 

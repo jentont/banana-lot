@@ -1,14 +1,15 @@
+import tickets
 import json, sqlite3, time, secrets
 from datetime import datetime, timezone, timedelta
-from games import ODDS, description, names, rules, choices, deal, advance, mine_value, score
+from games import ODDS, description, names, rules, choices, deal, advance, mine_value, score, tower_value
 
 PACKS=(10,50,100,500,1000)
 SUPPORT='@rifonv'
 HOME=[('🏠 Меню','start'),('💰 Баланс','balance')]
 MENU=[('🎰 Выбрать игру','games'),('📅 Бонусы','bonus'),('⭐ Пополнить','shop'),('👤 Мой профиль','profile')]
 CATALOG=[(v,k) for k,v in names.items()]+HOME[:1]
-BONUS=[('📅 Получить 100 🍌','daily'),('🎰 Бесплатный спин','spin')]+HOME[:1]
-PROFILE=[('💰 Баланс','balance'),('Последняя игра','last'),('👤 Друзья','ref'),('🏆 Турнир','top'),('🍌 Эмодзи','emoji'),('Правила','help'),('Условия','terms')]+HOME[:1]
+BONUS=[('📅 Получить 10 🍌','daily')]+HOME[:1]
+PROFILE=[('🏆 Лидеры','leaders'),('💬 Тикеты','tickets'),('💰 Баланс','balance'),('Последняя игра','last'),('👤 Друзья','ref'),('🏆 Турнир','top'),('🍌 Эмодзи','emoji'),('Правила','help'),('Условия','terms')]+HOME[:1]
 TERMS='1 ⭐ = 1 🍌. Бананы действуют только здесь, без вывода, обмена или передачи. Ставка списывается при старте. Выплата включает ставку. Покупая, принимаешь эти условия. Вопросы и возвраты — '+SUPPORT
 
 POLICY="""Условия Banana Lot · редакция 1
@@ -23,6 +24,8 @@ POLICY="""Условия Banana Lot · редакция 1
 class Store:
     def __init__(self,path):
         self.db=sqlite3.connect(path)
+        self.withdrawals=False
+        self.db.executescript(tickets.SCHEMA)
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,data TEXT);
         CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,uid INTEGER,amount INTEGER,status TEXT);
@@ -40,11 +43,19 @@ class Store:
         """)
     def config(self):
         row=self.db.execute("SELECT v FROM settings WHERE k='games'").fetchone()
-        return json.loads(row[0]) if row else dict(odds=ODDS.copy(),disabled=[],revision=0)
+        cfg=json.loads(row[0]) if row else dict(odds=ODDS.copy(),disabled=[],revision=0)
+        cfg['disabled']=[k for k in cfg['disabled'] if k in names]
+        cfg['odds']={k:cfg['odds'].get(k,v) for k,v in ODDS.items()}
+        return cfg
 
     def load(self,u):
         row=self.db.execute('SELECT data FROM users WHERE id=?',(u,)).fetchone()
-        return json.loads(row[0]) if row else dict(balance=0,streak=0,nonce='',round=None)
+        if row:
+            user=json.loads(row[0])
+            r=user.get('round')
+            if r and not r.get('version'):r['legacy']=True
+            return user
+        return dict(balance=0,streak=0,nonce='',round=None)
     def save(self,u,s):
         self.db.execute('REPLACE INTO users VALUES(?,?)',(u,json.dumps(s)))
     def check(self,u,key,amount,currency):
@@ -73,8 +84,8 @@ class Store:
         for day, in self.db.execute('SELECT DISTINCT day FROM tournament WHERE day<? AND paid=0',(today,)).fetchall():
             uid=self.db.execute('SELECT uid FROM tournament WHERE day=? ORDER BY points DESC,uid LIMIT 1',(day,)).fetchone()[0]
             a=self.load(uid)
-            a['balance']+=50000
-            a['notice']='🏆 Ты победил в турнире! Начислено 50 000 🍌.'
+            a['balance']+=1000
+            a['notice']='🏆 Ты победил в турнире! Начислено 1 000 🍌.'
             self.save(uid,a)
             self.db.execute('UPDATE tournament SET paid=1 WHERE day=?',(day,))
     def handle(self,u,action,event,username,nonce=None):
@@ -86,6 +97,9 @@ class Store:
             s=self.load(u)
             if nonce is not None and nonce!=s['nonce']:
                 return ('Эта кнопка устарела. Открой /start или используй последнее сообщение.',[],None,'')
+            if action.startswith('play ') and s.get('economy')!=2:
+                return 'Правила обновлены. Открой /games.',HOME,None,s['nonce']
+            s['economy']=2
             s['nonce']=secrets.token_hex(5)
             s['active']=int(time.time())
             s.setdefault('joined',s['active'])
@@ -104,7 +118,9 @@ class Store:
 
     def page(self,u,s,action,username,end,weekend):
         s.pop('reveal',None)
+        form=s.pop('form',None)
         cmd,*args=action.split()
+        if cmd=='submit':s['pending']=form
         bal=f"💰 {s['balance']} 🍌 · Серия {s['streak']}"
         now=int(time.time())
         cfg=self.config()
@@ -113,8 +129,10 @@ class Store:
             return ('Рассылки отключены. /subscribe — включить.' if s['optout'] else 'Рассылки включены. /stop — отключить.'),HOME,None
         if cmd not in ('help','terms','paysupport') and s.get('blocked') and not (s.get('round') and cmd in ('resume','move','start')):
             return 'Доступ приостановлен. Поддержка '+SUPPORT,[],None
+        if cmd in ('tickets','ticket','support','withdraw','submit'):
+            return tickets.user_page(self,u,s,cmd,action.partition(' ')[2].strip())
         if not s.get('round'):
-            target='roulette' if cmd=='spin' else args[0] if cmd=='play' and args else cmd
+            target=args[0] if cmd=='play' and args else cmd
             if target in cfg['disabled']:
                 return 'Игра временно недоступна.',HOME,None
             if cmd=='play' and s.get('revision',0)!=cfg['revision']:
@@ -127,22 +145,24 @@ class Store:
                 return ('Выбери игру' if len(available)>1 else 'Все игры на паузе')+'\n'+bal,available,None
             if cmd=='profile':
                 return 'Мой профиль\n'+bal,PROFILE,None
-            if 'roulette' in cfg['disabled']:
-                return 'Бонусы\n100 🍌 каждые 24 часа.',[BONUS[0],BONUS[2]],None
-            return 'Бонусы\n100 🍌 и бесплатный спин доступны раз в 24 часа.',BONUS,None
+            return 'Бонусы · 10 🍌 раз в 24 часа.',BONUS,None
         if cmd=='terms':
             return POLICY,HOME,None
         if cmd in ('help','paysupport'):
-            return TERMS+'\nСтавки 10–10 000 🍌. /dice 50 — пример. /daily — 100 🍌 каждые 24 ч. /spin — бесплатный спин. Каждая прибыльная игра после первой добавляет 10% к выплате, до ×2. Округление вниз. /last — прошлый результат. /resume — продолжить.',HOME,None
+            return TERMS+'\nСтавки 10–10 000 🍌. /dice 50 — пример. /daily — 10 🍌 каждые 24 ч. Серия побед не меняет выплату. Округление вниз. /last — прошлый результат. /resume — продолжить.',HOME,None
         if cmd=='last':
             return s.get('last','Игр пока нет.')+'\n'+bal,HOME,None
         if cmd=='emoji':
             return '🍌 BANANA LOT · Yellow Pack',HOME,None
         if cmd=='ref':
             return f"👤 Приглашай друзей и получай 10% от покупок в бананах. Начислено {s.get('earned',0)} 🍌\nhttps://t.me/{username}?start=ref_{u}",HOME,None
+        if cmd=='leaders':
+            rows=self.db.execute('SELECT uid,count(*) FROM rounds WHERE prize>cost GROUP BY uid ORDER BY 2 DESC,uid LIMIT 10')
+            lines=[f"{i}. {'Ты' if uid==u else 'Игрок '+str(uid)[-4:]} · {wins}" for i,(uid,wins) in enumerate(rows,1)]
+            return '🏆 Топ-10 за всё время · прибыльные партии\n'+'\n'.join(lines or ['Пока нет побед.']),[('Турнир','top')]+HOME,None
         if cmd=='top':
             rows=self.db.execute('SELECT uid,points FROM tournament WHERE day=? ORDER BY points DESC,uid LIMIT 10',(end,))
-            return '🏆 Сб–Вс, Москва. За каждую прибыльную игру — 1 очко. Первое место получает 50 000 🍌. При равенстве выигрывает меньший ID.\n'+'\n'.join(f"{i}. {'Ты' if user==u else 'Игрок '+str(user)[-4:]} · {pts}" for i,(user,pts) in enumerate(rows,1)),HOME,None
+            return '🏆 Сб–Вс, Москва. За каждую прибыльную игру — 1 очко. Первое место получает 1 000 🍌. При равенстве выигрывает меньший ID.\n'+'\n'.join(f"{i}. {'Ты' if user==u else 'Игрок '+str(user)[-4:]} · {pts}" for i,(user,pts) in enumerate(rows,1)),[('Лидеры','leaders')]+HOME,None
         if cmd in ('balance','shop'):
             return bal+'\n'+TERMS,[(f'⭐ {n}',f'buy {n}') for n in PACKS]+[('📅 Бонус','daily')]+HOME[:1],''
         if cmd in ('buy','accept') and args and args[0] in map(str,PACKS):
@@ -160,8 +180,8 @@ class Store:
             if wait>0:
                 return f'📅 До бонуса {(wait+59)//60} мин.\n'+bal,HOME,None
             s[cmd]=now
-            s['balance']+=100
-            return f"📅 +100 🍌 · Баланс {s['balance']} 🍌",HOME,None
+            s['balance']+=10
+            return f"📅 +10 🍌 · Баланс {s['balance']} 🍌",HOME,None
         outcome=None
         if s.get('round'):
             if cmd=='move' and args:
@@ -174,12 +194,6 @@ class Store:
                 buttons=[(label,f'play {cmd} {bet} {v}') for label,v in choices(cmd)]
                 return f'{names[cmd]} · {bet} 🍌\n{description(cmd,odds)}\n{bal}',buttons+HOME,cmd
             return f'{names[cmd]}\n{description(cmd,odds)}\n{bal}\nВыбери ставку или отправь /{cmd} 25',[(f'{n} 🍌',f'{cmd} {n}') for n in (10,50,100,500,1000,10000)]+HOME,cmd
-        elif cmd=='spin':
-            wait=s.get(cmd,0)+86400-now
-            if wait>0:
-                return f'До спина {(wait+59)//60} мин.',HOME,None
-            s[cmd]=now
-            outcome=deal(s,'roulette',10,'go',True,odds)
         elif cmd=='play' and len(args)==3 and args[0] in names:
             outcome=deal(s,args[0],int(args[1]),args[2],odds=odds)
         else:
@@ -187,6 +201,11 @@ class Store:
         r=s['round']
         game,bet=r['game'],r['bet']
         if outcome is None:
+            if game=='tower':
+                n=len(r['path'])
+                buttons=[(f'🏠 {i+1}',f'move {i}') for i in range(3)]
+                if n:buttons.append((f'Забрать {tower_value(r,n)} 🍌','move take'))
+                return f'Этаж {n+1}/8 · шанс 2 из 3 · далее {tower_value(r,n+1)} 🍌',buttons,None
             if game=='mines':
                 buttons=[('🍌' if i in r['opened'] else '▫️',f'move {i}') for i in range(25)]
                 if r['opened']:
@@ -203,13 +222,14 @@ class Store:
         cost=0 if r['free'] else bet
         if prize>cost:
             s['streak']+=1
-            prize=prize*min(20,9+s['streak'])//10
+            if not r.get('version'):prize=prize*min(20,9+s['streak'])//10
             if weekend:
                 self.db.execute('INSERT INTO tournament(day,uid,points) VALUES(?,?,1) ON CONFLICT(day,uid) DO UPDATE SET points=points+1',(end,u))
         elif prize<cost:
             s['streak']=0
         self.db.execute('INSERT INTO rounds VALUES(?,?,?,?,?)',(u,game,cost,prize,now))
         s['reveal']={'game':game,'cost':cost,'prize':prize,'value':r.get('reveal')}
+        if game=='tower':s['reveal']['path']=r['path']
         if game=='blackjack':
             s['reveal'].update(player=r['player'],dealer=r['dealer'])
         if game=='mines':

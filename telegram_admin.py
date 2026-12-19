@@ -1,9 +1,10 @@
+import tickets
 """Native private-chat admin menu. All permissions checked on each update."""
 from pathlib import Path
 import html,re
 import csv, io, secrets, sqlite3, time
 from datetime import datetime, timezone, timedelta
-from games import names, LABELS, ODDS, description
+from games import PAYOUT,names, LABELS, ODDS, description
 from admin_ops import change,segment,now
 
 ASSETS=Path(__file__).resolve().parent/'assets'
@@ -11,6 +12,11 @@ SECTIONS={'home':'home','stats':'stats','users':'users','find':'users','user':'u
 BACK=[('👑 Админка','home')]
 CANCEL=[('Отмена','home')]
 GROUPS={'all':'Все подписанные','week':'Активные за 7 дней','paid':'С пополнениями'}
+def expected(k,odds):
+    if k not in PAYOUT:return ''
+    mean=sum(p*v for p,v in zip(odds[k],PAYOUT[k]))/100
+    return f'\nСредняя выплата до округления — {mean:g}%.'+(' ⚠️ Ставки не покрывают выплаты.' if mean>=100 else '')
+
 def stamp(t):
     return datetime.fromtimestamp(t,timezone(timedelta(hours=3))).strftime('%d.%m %H:%M') if t else '—'
 
@@ -142,8 +148,23 @@ class Panel:
             return self.store.load(uid)
         if cmd=='home':
             items=[('📊 Статистика','stats 7'),('👥 Игроки','users'),('🎮 Игры и шансы','games'),('💳 Платежи','pay'),('📣 Рассылки','mail'),('🛠 Инструменты','tools'),('📋 Журнал','log')]
+            count=sql("SELECT count(*) FROM tickets WHERE status='open' AND (amount=0 OR ?)",(owner,)).fetchone()[0]
+            items.append((f'Тикеты · {count}','queue'))
             if owner:items.append(('🔑 Администраторы','admins'))
-            return '👑 BANANA LOT\n\n'+('Владелец' if owner else 'Администратор')+f' · {u}\nИгр доступно {8-len(cfg["disabled"])} из 8\n\n/start — вернуться к игре',items
+            return '👑 BANANA LOT\n\n'+('Владелец' if owner else 'Администратор')+f' · {u}\nИгр доступно {len(names)-len(cfg["disabled"])} из {len(names)}\n\n/start — вернуться к игре',items
+        if cmd=='queue':
+            rows=sql("SELECT id,amount FROM tickets WHERE status='open' AND (amount=0 OR ?) ORDER BY id LIMIT 12",(owner,))
+            items=[(f'№{i} · '+(f'{v} 🍌' if v else 'Поддержка'),f'case {i}') for i,v in rows]
+            return 'Очередь · сначала старые' if items else 'Очередь пуста',items+BACK
+        if cmd=='case':
+            row=sql("SELECT uid,body,amount FROM tickets WHERE id=? AND status='open'",(arg,)).fetchone()
+            if not row or (row[2] and not owner):raise ValueError('Недоступно.')
+            uid,body,amount=row
+            items=[('Ответить','reply '+arg)] if not amount else [('Уже выдано','paid '+arg),('Вернуть резерв','rejected '+arg)]
+            return f'№{arg} · ID {uid}\n{body}',items+[('Очередь','queue')]+BACK
+        if cmd=='reply':return ask('Ответ игроку до 600 символов','reply '+arg)
+        if cmd in ('paid','rejected') and owner:
+            return confirm(f'Заявка №{arg}. '+('Подтверждаешь, что уже выдал вручную?' if cmd=='paid' else 'Вернуть резерв игроку?'),dict(cmd='ticket',id=arg,status=cmd,answer=''))
         if cmd=='stats':
             days=int(arg)
             start=((now()+10800)//86400+1-days)*86400-10800
@@ -151,7 +172,7 @@ class Panel:
             stars=sql('select coalesce(sum(amount),0) from payments join receipts on id=charge where ts>=?',(start,)).fetchone()[0]
             total=sql('select count(*) from users').fetchone()[0]
             rows=sql('select game,count(*) from rounds where ts>=? group by game order by 2 desc',(start,))
-            return f'📊 За {days} дн. · МСК\n\nИгроков всего {total} · играли {active}\nПартий {n} · с прибылью {win}\nСтавки {cost} 🍌\nВыплаты {prize} 🍌\nПокупки {stars} ⭐\n\n'+'\n'.join(f'{names[k]} · {v}' for k,v in rows),[('Сегодня','stats 1'),('Неделя','stats 7'),('30 дней','stats 30')]+BACK
+            return f'📊 За {days} дн. · МСК\n\nИгроков всего {total} · играли {active}\nПартий {n} · с прибылью {win}\nСтавки {cost} 🍌\nВыплаты {prize} 🍌\nПокупки {stars} ⭐\n\n'+'\n'.join(f'{names.get(k,"Архив")} · {v}' for k,v in rows),[('Сегодня','stats 1'),('Неделя','stats 7'),('30 дней','stats 30')]+BACK
         if cmd=='pay':
             n,total=sql('select count(*),coalesce(sum(amount),0) from payments').fetchone()
             rows=sql('select uid,amount,ts from payments left join receipts on id=charge order by payments.rowid desc limit 15')
@@ -182,7 +203,7 @@ class Panel:
             on=arg not in cfg['disabled']
             items=[('Выключить' if on else 'Включить','toggle '+arg)]
             if arg in ODDS:items.append(('🎮 Изменить шансы','odds '+arg))
-            return names[arg]+(' · включена' if on else ' · на паузе')+'\n\n'+description(arg,cfg['odds']),items+[('‹ Все игры','games')]+BACK
+            return names[arg]+(' · включена' if on else ' · на паузе')+'\n\n'+description(arg,cfg['odds'])+expected(arg,cfg['odds']),items+[('‹ Все игры','games')]+BACK
         if cmd in ('toggle','odds'):
             enabled=arg not in cfg['disabled']
             payload=dict(cmd='game',game=arg,revision=cfg['revision'],enabled=not enabled,values=cfg['odds'].get(arg))
@@ -214,6 +235,8 @@ class Panel:
         if cmd in ('backup','csv') and owner:return confirm('Отправить файл в этот личный чат Telegram? Он содержит данные игроков.',dict(cmd=cmd))
         if cmd=='input':
             kind,_,arg=prev['input'].partition(' ')
+            if kind=='reply':
+                return confirm(f'Ответ на №{arg}\n{text}',dict(cmd='ticket',id=arg,status='answered',answer=text))
             if kind in ('add','find'):
                 if not text.isascii() or not text.isdecimal() or len(text)>16:raise ValueError('Нужен числовой ID.')
                 uid=int(text)
@@ -227,7 +250,7 @@ class Panel:
                 k=payload['game']
                 if len(v)!=len(ODDS[k]) or min(v)<0 or sum(v)!=100:raise ValueError('Проверь количество значений и сумму 100%.')
                 payload['values']=v
-                return confirm('Применить для всех новых партий?\n'+description(k,{k:v}),payload)
+                return confirm('Применить для всех новых партий?\n'+description(k,{k:v})+expected(k,{k:v}),payload)
             if kind=='balance':
                 amount,_,reason=text.partition(' ')
                 if not reason.strip():raise ValueError('Добавь причину.')
@@ -238,6 +261,9 @@ class Panel:
                 return confirm(f'📣 {GROUPS[arg]} · получателей {n}\n\n{text}\n\n/stop — отключить рассылки\n\nПоставить в очередь?',dict(cmd='mail',body=text,segment=arg,count=n))
         if cmd=='yes':
             a=prev['confirm']
+            if a['cmd']=='ticket':
+                tickets.resolve(self.store,u,a['id'],a['status'],a['answer'],owner)
+                return 'Тикет обработан.',[('Очередь','queue')]+BACK
             if a['cmd']=='role' and owner:
                 if self.second()!=a['expected']:raise ValueError('Список администраторов изменился.')
                 self.sessions.pop(self.second(),None)

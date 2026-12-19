@@ -15,9 +15,9 @@ FILES = {'/'+p.relative_to(ROOT).as_posix():p for folder in ('assets','emoji')
 FILES['/']=ROOT/'mini.html'
 FILES['/winter.css']=ROOT/'winter.css'
 FILES['/winter.js']=ROOT/'winter.js'
-CARDS={k:next(s for s in FILES if s.endswith(k+'.png') and s.startswith('/assets/0')) for k in ('start',*names)}
+CARDS={k:next(s for s in FILES if s.endswith(k+'.png') and s.startswith('/assets/0')) for k in ('start',*names) if k not in ('plinko','tower')}
 CARDS.update(win='/assets/win.gif',loss='/assets/loss.gif')
-NAV={'start','games','profile','bonus','shop','balance','terms','top','resume','last','help','ref','emoji'}
+NAV={'leaders','tickets','start','games','profile','bonus','shop','balance','terms','top','resume','last','help','ref','emoji'}
 
 def identity(raw,token):
     try:
@@ -75,7 +75,10 @@ def application(store,bot,owners,origin,*,demo=False):
                     except TelegramError:text='Не удалось доставить файл. Открой чат бота и повтори запрос.'
         else:
             nonce=None
-            if action not in NAV and action not in names and not (len(action.split())==2 and action.split()[0] in names and action.split()[1].isascii() and action.split()[1].isdecimal()):
+            if action.startswith('submit '):
+                nonce=body.get('nonce')
+                if not nonce or not store.load(u).get('form'):raise web.HTTPConflict()
+            elif action not in NAV and action not in names and not (len(action.split())==2 and action.split()[0] in names and action.split()[1].isascii() and action.split()[1].isdecimal()):
                 nonce,valid=routes.get(u,('',set()))
                 if not nonce or body.get('nonce')!=nonce or action not in valid:
                     raise web.HTTPConflict()
@@ -100,13 +103,15 @@ def application(store,bot,owners,origin,*,demo=False):
             if action=='emoji' and not demo:link='https://t.me/addemoji/banana_yellow_v1_by_'+bot.username
             routes[u]=(nonce,{v for _,v in buttons})
             src=CARDS.get(asset)
+            field=store.load(u).get('form')
         user=store.load(u)
         # Never expose hidden cards or mine positions during a live round.
         turn=None
         current=user.get('round')
         if not section and current and any(cmd.startswith('move ') for _,cmd in buttons):
             turn=dict(game=current['game'],bet=current['bet'])
-            if current['game']=='mines':
+            if current['game']=='tower':turn.update(path=current['path'])
+            elif current['game']=='mines':
                 turn.update(opened=current['opened'],count=len(current['bombs']))
             else:
                 turn.update(player=current['player'],dealer=current['dealer'][:1])
@@ -137,6 +142,7 @@ async def launch(bot,store,owners):
 
 if __name__=='__main__':
     demo_store=Store(':memory:')
+    demo_store.withdrawals=True
     demo_store.handle(2,'start',1,'BananaDemo')
     demo_user=demo_store.load(1)
     demo_user['balance']=1000

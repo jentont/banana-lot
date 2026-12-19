@@ -13,8 +13,8 @@ nav button{flex-direction:column;padding:3px 4px;gap:6px;color:var(--muted);back
 form{display:flex;gap:8px;margin:12px 0}input,textarea{width:100%;min-width:0;font-weight:450}textarea{min-height:100px}#error{position:fixed;bottom:95px;left:50%;transform:translateX(-50%);background:#633148;border-radius:14px;padding:15px;width:min(90%,490px);z-index:9}.demo{color:var(--gold);font-size:11px;text-align:center;padding:6px;background:#302938}.pack{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.pack video{width:100%}.note{margin-top:15px;color:var(--muted);padding:0;font-size:13px}.tight{margin:0 0 12px}.tiny{font-size:13px;padding:8px 12px}.cell{font-size:14px;overflow-wrap:anywhere}
 @media(max-width:440px){.cell{font-size:13px;padding:13px 7px}.grid{gap:8px}}
 </style><link rel="stylesheet" href="/winter.css"></head>
-<body><div hidden class="demo">Демо · тестовые бананы · без оплаты</div>
-<canvas id="flakes" aria-hidden="true"></canvas><header><div class="logo"><img src="/assets/hero.png" alt=""><span>BANANA <em>LOT</em></span></div><button class="chip" id="wallet" onclick="run('balance')">Баланс</button><button class="plus" onclick="run('shop')" aria-label="Пополнить">+</button><button class="avatar" onclick="run('profile')" aria-label="Мой профиль"><img src="/assets/avatar.jpg" alt=""></button></header>
+<body><div hidden class="demo">ДЕМО · БЕЗ ОПЛАТЫ</div>
+<header><div class="logo"><svg viewBox="0 0 52 52" width="37" fill="#ffdf26"><path d="M33 3L43 1L44 10C64 44 18 64 2 29L6 25Q39 35 36 11Z"/><path d="M11 34Q39 48 43 20" stroke="#111" stroke-width="3" fill="none"/></svg><span>BANANA <em>LOT</em></span></div><button class="chip" id="wallet" onclick="run('balance')">Баланс</button><button class="plus" onclick="run('shop')" aria-label="Пополнить">+</button></header>
 <main><p>Загрузка…</p></main><nav></nav><div hidden id="error"></div>
 <script src="/winter.js"></script><script src="https://telegram.org/js/telegram-web-app.js?61"></script>
 <script>
@@ -29,26 +29,27 @@ const links=[['start','Игры','M3 16L5 8Q6 5 10 6H14Q18 5 19 8L21 16Q21 21 16
 function render(action){
  main.replaceChildren();nav.replaceChildren();q('.demo').hidden=!state.demo;q('#wallet').textContent='🍌 '+num(state.balance)
  let admin=!!state.section
- if(admin)tab='/admin';else if(links.some(x=>x[0]===action))tab=action;else if(!['daily','spin'].includes(action))tab=['balance','shop','terms','ref','emoji','last','help'].includes(action)?'profile':'start'
+ if(admin)tab='/admin';else if(links.some(x=>x[0]===action))tab=action;else if(!['daily'].includes(action))tab=['tickets','ticket','support','withdraw','submit','balance','shop','terms','ref','emoji','last','help'].includes(action)?'profile':'start'
  for(const [key,name,path] of links.slice(0,state.admin?5:4)){
  let b=btn('',()=>run(key,key==='/admin'),tab===key?'active':'');b.setAttribute('aria-label',name);b.title=name;b.insertAdjacentHTML('afterbegin','<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>');nav.append(b)}
  if(state.src==='/assets/00start.png')return home()
  if(!admin && playScreen(action))return
- if(!admin)heading(({'bonus':'Бонусы','shop':'Пополнение','balance':'Баланс','profile':'Профиль','top':'Турнир','terms':'Условия','ref':'Друзья','help':'Правила','emoji':'Эмодзи','last':'Результат','daily':'Бонус'})[action]||'Banana Lot')
+ if(admin)heading('Админка')
+ if(!admin)heading(({'leaders':'Лидеры','tickets':'Тикеты','support':'Поддержка','withdraw':'Заявка','ticket':'Обращение','bonus':'Бонусы','shop':'Пополнение','balance':'Баланс','profile':'Профиль','top':'Турнир','terms':'Условия','ref':'Друзья','help':'Правила','emoji':'Эмодзи','last':'Результат','daily':'Бонус'})[action.split(' ')[0]]||'Banana Lot')
  let p=el('div','panel')
- if(state.src)p.append(pic(state.src,'banner'+(state.src.endsWith('.gif')?' gif':'')))
- p.append(el('p','',state.text));main.append(p)
+ if(state.src&&!admin)p.append(pic(state.src,'banner'+(state.src.endsWith('.gif')?' gif':'')))
+ p.append(el('p','',state.text));if(action!=='profile')main.append(p)
  let items=state.buttons
  if(action==='emoji'){
  let pack=el('div','pack');for(let i=0;i<16;i++){let v=el('video');v.src='/emoji/'+i+'.webm';v.autoplay=v.loop=v.muted=v.playsInline=true;pack.append(v)}main.append(pack)
  if(state.link)main.append(btn('Добавить набор',()=>tg.openTelegramLink(state.link),'gold full'))}
  let bet=state.games.some(([,k])=>k===action)&&items.some(([,a])=>a.startsWith(action+' '))
  if(state.field||bet){
- let f=el('form'),input=el(state.field?.startsWith('compose')?'textarea':'input')
+ let f=el('form'),input=el((state.field?.startsWith('compose')||state.field==='support'||state.field?.startsWith('reply '))?'textarea':'input')
  input.placeholder=bet?'Ставка от 10 до 10 000':'Введите ответ';input.required=true
  if(bet){input.type='number';input.min=10;input.max=10000}
  let submit=el('button','gold',bet?'Выбрать':'Далее');f.append(input,submit)
- f.onsubmit=e=>{e.preventDefault();run((bet?action+' ':'')+input.value.trim(),admin)};main.append(f)}
+ f.onsubmit=e=>{e.preventDefault();run((bet?action+' ':admin?'':'submit ')+input.value.trim(),admin)};main.append(f)}
  let grid=el('div',items.length>=25?'grid field':'grid')
  items.forEach(([label,a],i)=>{let b=btn(label,()=>run(a,admin),'cell');if((i===items.length-1&&items.length%2)||a==='move take'||a.startsWith('accept '))b.classList.add('full');if(label==='Подтвердить'||label==='Играть'||a.startsWith('accept '))b.classList.add('gold');grid.append(b)})
  main.append(grid)
@@ -67,5 +68,5 @@ async function run(action,admin=false){
  if(state.invoice){busy=false;tg.openInvoice(state.invoice,status=>{if(status==='paid')setTimeout(()=>run('balance'),900);else run('balance')})}
  }catch{say('Не удалось выполнить запрос. Проверь связь и открой меню.')}finally{busy=false}
 }
-tg?.ready();tg?.expand();snow();run('start')
+tg?.ready();tg?.expand();run('start')
 </script></body></html>

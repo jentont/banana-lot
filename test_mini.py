@@ -38,10 +38,10 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
     async def test_store(self):
         menu=await self.send('bonus')
         await self.send('daily',nonce=menu['nonce'])
-        start=await self.send('roulette 13')
+        start=await self.send('plinko 10')
         old=start['nonce']
-        await self.send('play roulette 13 go',nonce=old)
-        await self.send('play roulette 13 go',nonce=old,status=409)
+        await self.send('play plinko 10 go',nonce=old)
+        await self.send('play plinko 10 go',nonce=old,status=409)
         self.assertEqual(self.store.db.execute('select count(*) from rounds').fetchone()[0],1)
         self.assertEqual((await self.send('start'))['balance'],self.store.load(1)['balance'])
     async def test_invoice(self):
@@ -78,3 +78,37 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
         final=await self.send('move stand',nonce=data['nonce'])
         self.assertGreaterEqual(len(final['reveal']['dealer']),2)
         self.assertNotIn('deck',final['reveal'])
+    async def test_ticket_flow(self):
+        menu=await self.send('tickets',2)
+        form=await self.send('support',2,nonce=menu['nonce'])
+        self.assertEqual(form['field'],'support')
+        await self.send('submit Где бонус?',2,nonce=form['nonce'])
+        await self.send('submit Где бонус?',2,nonce=form['nonce'],status=409)
+        panel=await self.send('/admin',admin=True)
+        async def click(label):
+            nonlocal panel
+            panel=await self.send(next(v for k,v in panel['buttons'] if label in k),admin=True)
+        await click('Тикеты')
+        await click('№1')
+        await click('Ответить')
+        panel=await self.send('На главной',admin=True)
+        await click('Подтвердить')
+        menu=await self.send('tickets',2)
+        reply=await self.send('ticket 1',2,nonce=menu['nonce'])
+        self.assertIn('На главной',reply['text'])
+        menu=await self.send('tickets',3)
+        await self.send('ticket 1',3,nonce=menu['nonce'],status=409)
+
+    async def test_tower_and_leaders(self):
+        from unittest.mock import patch
+        m=await self.send('bonus')
+        await self.send('daily',nonce=m['nonce'])
+        m=await self.send('tower 10')
+        m=await self.send('play tower 10 go',nonce=m['nonce'])
+        self.assertEqual(m['turn']['path'],[])
+        with patch('games.rng.randrange',return_value=1):
+            m=await self.send('move 0',nonce=m['nonce'])
+        self.assertEqual(m['turn']['path'],[[0,1]])
+        result=await self.send('move take',nonce=m['nonce'])
+        self.assertEqual(result['balance'],14)
+        self.assertIn('Ты · 1',(await self.send('leaders'))['text'])
