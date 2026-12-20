@@ -36,7 +36,7 @@ class Updates(unittest.TestCase):
 
     def test_default_returns(self):
         self.assertNotIn('roulette',names)
-        self.assertEqual(len(names),9)
+        self.assertEqual(len(names),10)
         self.assertLess(sum(comb(8,i)*m for i,m in enumerate(PLINKO)),25600)
         for game,odds in ODDS.items():
             self.assertLess(sum(p*m for p,m in zip(odds,PAYOUT[game])),10000)

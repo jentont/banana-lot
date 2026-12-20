@@ -5,10 +5,12 @@ from secrets import SystemRandom
 rng = SystemRandom()
 names = dict(plinko="🔵 Плинко", tower="🏠 Tower", dice="🎲 Кости", blackjack="🃏 Блэкджек",
              mines="💣 Мины", darts="🎯 Дартс", coin="🪙 Монетка",
-             chest="🎁 Сундук", lucky="🍀 Лаки банан")
+             chest="🎁 Сундук", lucky="🍀 Лаки банан", slots="🎰 Слоты")
 PLINKO=(600,250,140,75,40,75,140,250,600)
 PAYOUT={'chest':[0,100,200,400,800],'lucky':[0,150,350,1200],'darts':[400,170,110,0]}
+SYMBOLS=('🍌','🍒','🍋','⭐','💎','7️⃣')
 rules = {
+    'slots':'Три независимых барабана по 6 равновероятных символов. 777 — джекпот ×50 (1 из 216). Другие тройки ×4, ровно два одинаковых ×1,5, разные ×0. Выплата округляется вниз.',
     'plinko': '8 отскоков, влево и вправо по 50%. Лунки слева направо — ×6 · 2,5 · 1,4 · 0,75 · 0,4 · 0,75 · 1,4 · 2,5 · 6.',
     'tower': '8 этажей по три домика. Один из трёх опасен. После n пройденных этажей выплата ×0,94 × 1,5ⁿ. Забирай после любого этажа.',
     'coin':'Орёл или решка — 50/50. Верный прогноз ×1,9.',
@@ -63,6 +65,11 @@ def deal(state, game, bet, choice, free=False, odds=ODDS):
     if free:raise ValueError('Бесплатные спины отключены.')
     state['balance'] -= bet
     r = state['round'] = dict(game=game,bet=bet,free=False,version=2)
+    if game=='slots':
+        reels=r['reveal']=[rng.choice(SYMBOLS) for _ in range(3)]
+        jackpot=reels==[SYMBOLS[-1]]*3
+        factor=100 if jackpot else {1:8,2:3,3:0}[len(set(reels))]
+        return ' │ '.join(reels)+(' · ДЖЕКПОТ ×50' if jackpot else ''),bet*factor//2
     if game=='tower':
         r['path']=[]
         return

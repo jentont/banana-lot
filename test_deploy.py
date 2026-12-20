@@ -71,7 +71,7 @@ class KeyboardTest(unittest.IsolatedAsyncioTestCase):
             for button in row:self.assertIn(button.text,ACTIONS)
 
     async def test_navigation(self):
-        bot=NS(username='bot',send_photo=AsyncMock(side_effect=[BadRequest('icons'),NS(photo=[NS(file_id='xyz')]),NS(photo=[NS(file_id='admin')])]),send_message=AsyncMock())
+        bot=NS(username='bot',send_photo=AsyncMock(side_effect=[BadRequest('icons')]+[NS(photo=[NS(file_id='xyz')])]*9),send_message=AsyncMock())
         store=Store(':memory:')
         hub=Hub(bot,store,{'🎰':'99'},'')
         hub.panel=Panel(bot,store,5)
@@ -114,7 +114,7 @@ class OwnerTests(unittest.TestCase):
 
 class WithdrawalChatTest(unittest.IsolatedAsyncioTestCase):
     async def test_private_chat_reserve_and_reject(self):
-        bot=NS(username='bot',send_message=AsyncMock())
+        bot=NS(username='bot',send_message=AsyncMock(),send_photo=AsyncMock(return_value=NS(photo=[])))
         store=Store(':memory:')
         self.addCleanup(store.db.close)
         user=store.load(7)
@@ -126,9 +126,9 @@ class WithdrawalChatTest(unittest.IsolatedAsyncioTestCase):
             m=NS(chat=NS(type='private',id=7),text=text,successful_payment=None)
             callback=None
             if text is None:
-                button=bot.send_message.call_args.kwargs['reply_markup'].inline_keyboard[0][0]
+                button=bot.send_photo.call_args.kwargs['reply_markup'].inline_keyboard[0][0]
                 self.assertEqual(button.text,'Подтвердить')
-                callback=NS(data=button.callback_data,answer=AsyncMock())
+                callback=NS(data=button.callback_data,answer=AsyncMock(),edit_message_media=AsyncMock(return_value=NS(photo=[])))
             await hub.update(NS(pre_checkout_query=None,callback_query=callback,effective_user=NS(id=7),effective_message=m,update_id=event))
         self.assertEqual(store.load(7)['balance'],0)
         result=hub.panel.process(5,'/admin')
@@ -148,7 +148,8 @@ class PreviousButtonsTest(unittest.IsolatedAsyncioTestCase):
 
     async def press(self,data):
         self.event+=1
-        query=NS(data=data,answer=AsyncMock())
+        self.edit=AsyncMock(return_value=NS(photo=[]))
+        query=NS(data=data,answer=AsyncMock(),edit_message_media=self.edit)
         message=NS(chat=NS(type='private',id=5),text=None,successful_payment=None)
         await self.hub.update(NS(pre_checkout_query=None,callback_query=query,
             effective_user=NS(id=5),effective_message=message,update_id=self.event))
@@ -160,11 +161,13 @@ class PreviousButtonsTest(unittest.IsolatedAsyncioTestCase):
         await self.press(key+':daily')
         await self.press(key+':daily')
         self.assertEqual(self.store.load(5)['balance'],10)
-        self.assertIn('До бонуса',self.bot.send_message.call_args.kwargs['text'])
+        self.assertIn('До бонуса',self.edit.call_args.kwargs['media'].caption)
         await self.press(key+':start')
-        self.bot.send_photo.assert_awaited_once()
+        self.edit.assert_awaited_once()
+        self.bot.send_photo.assert_not_awaited()
+        self.bot.send_message.assert_not_awaited()
         await self.press(key+':mines 10')
-        self.assertIn('play mines 10',str(self.bot.send_photo.call_args.kwargs['reply_markup']))
+        self.assertIn('play mines 10',str(self.edit.call_args.kwargs['reply_markup']))
 
     async def test_stale_operations_silent(self):
         key=self.store.handle(5,'daily',1,'bot')[3]

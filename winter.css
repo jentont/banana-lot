@@ -64,3 +64,10 @@ nav svg{width:25px;height:25px;stroke-width:2.4}nav .active svg{animation:land .
 .shortcuts{margin-top:12px}.floor button{background:#173457}.floor button.live{background:#315787}
 .tile .scene{transition:scale .3s}.tile:active .scene{scale:1.05}
 .tile.strip .scene{height:112%;top:-6%;aspect-ratio:1.9}
+.scene.slotArt{background:url(/assets/09slots.png) center/cover}
+.machine{display:flex;gap:5px;padding:8px;background:linear-gradient(#ffeb8c,#b27218,#ffdb6a);border-radius:17px;box-shadow:0 6px 20px #0005}
+.reel{width:23cqw;height:26cqw;overflow:hidden;border-radius:10px;background:linear-gradient(#c9bfb7,#fff 28% 72%,#ccbeb0)}
+.reelStrip{transform:translateY(-90.90909%);animation:reel var(--duration) cubic-bezier(.15,.55,.25,1) both}
+.reelStrip span{display:grid;place-items:center;height:26cqw;font-size:13cqw}
+@keyframes reel{from{transform:translateY(0)}to{transform:translateY(-90.90909%)}}
+@media(prefers-reduced-motion:reduce){.reelStrip{animation:none}}

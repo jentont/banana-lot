@@ -4,19 +4,19 @@ import sys
 import asyncio, os, html, getpass, re
 from pathlib import Path
 from telegram import (Bot, InputSticker, InputFile, InlineKeyboardButton as Button,
-                      InlineKeyboardMarkup, LabeledPrice, BotCommand)
+                      InputMediaPhoto, InlineKeyboardMarkup, LabeledPrice, BotCommand)
 from telegram.error import TelegramError, BadRequest, InvalidToken
 from store import Store, HOME, TERMS, names, MENU, BONUS
 
 ROOT=Path(__file__).resolve().parent
 ICONS='🍌 🎰 🎲 🃏 💣 🎯 🪙 🎁 🍀 ⭐ 😢 🏠 💰 👤 🏆 📅'.split()
-media={k:next((ROOT/'assets').glob('*'+k+'.png')) for k in ['start',*names] if k not in ('plinko','tower')}
-media.update({k:ROOT/'assets'/(k+'.gif') for k in ['win','loss']})
+media={p.stem:p for p in (ROOT/'assets'/'gold').glob('*.png')}
+BANNERS={'top':'leaders','jackpot':'slots','buy':'shop','accept':'shop','reserve':'withdraw'}
 
 # Reopen current server state from older Telegram messages. Only the daily
 # reward can credit funds here, guarded by its transactional 24-hour check.
 REUSABLE = {
-    'start','games','bonus','daily','balance','shop','profile','help','terms',
+    'start','games','jackpot','bonus','daily','balance','shop','profile','help','terms',
     'top','leaders','ref','emoji','last','resume','tickets','support','withdraw',
 }
 
@@ -70,7 +70,7 @@ class Hub:
     def __init__(self,bot,store,ids,link):
         self.bot,self.store,self.ids,self.link=bot,store,ids,link
         self.files={}
-    async def send(self,u,result,*,plain=False):
+    async def send(self,u,result,*,query=None,action=''):
         if not result:
             return
         text,buttons,asset,nonce=result
@@ -81,31 +81,44 @@ class Hub:
             return
         if 'Yellow Pack' in text and not self.link:
             text+='\nПак пока не опубликован.'
-        icons={} if plain else self.ids
-        caption,kb=layout(text,buttons,nonce,icons,self.link)
-        if asset=='start':
-            panel=getattr(self,'panel',None)
-            admin=bool(panel and panel.allowed(u))
-            kb=keyboard(panel.icons if admin and not plain else icons,admin)
-        kw=dict(chat_id=u,parse_mode='HTML',reply_markup=kb)
-        try:
-            if asset in media:
-                data=self.files.get(asset) or media[asset].read_bytes()
-                if asset in ('win','loss'):
-                    msg=await self.bot.send_animation(animation=data,filename=asset+'.gif',caption=caption,**kw)
-                    self.files[asset]=msg.animation.file_id
+        cmd=action.partition(' ')[0]
+        banner=asset if asset in media else BANNERS.get(cmd,cmd)
+        if banner not in media:banner='start'
+        panel=getattr(self,'panel',None)
+        admin=bool(panel and panel.allowed(u))
+        # Telegram only accepts inline keyboards on edited messages.
+        # The persistent keyboard stays attached to the original /start.
+        use_photo=len(text.encode('utf-16-le'))<=2048
+        for plain in (False,True):
+            icons={} if plain else self.ids
+            caption,kb=layout(text,buttons,nonce,icons,self.link)
+            if asset=='start' and not query:
+                kb=keyboard(panel.icons if admin and not plain else icons,admin,styled=not plain)
+            kw=dict(parse_mode='HTML',reply_markup=kb)
+            try:
+                if use_photo:
+                    file=self.files.get(banner) or media[banner].read_bytes()
+                    if query:
+                        photo=InputMediaPhoto(file,caption=caption,parse_mode='HTML')
+                        msg=await query.edit_message_media(media=photo,reply_markup=kb)
+                    else:
+                        msg=await self.bot.send_photo(chat_id=u,photo=file,caption=caption,**kw)
+                    if getattr(msg,'photo',None):
+                        self.files[banner]=msg.photo[-1].file_id
+                elif query and not query.message.photo and not query.message.animation:
+                    await query.edit_message_text(text=caption,**kw)
                 else:
-                    msg=await self.bot.send_photo(photo=data,caption=caption,**kw)
-                    self.files[asset]=msg.photo[-1].file_id
-            else:
-                await self.bot.send_message(text=caption,**kw)
-        except BadRequest:
-            if not plain:
-                return await self.send(u,result,plain=True)
-            if asset=='start':
-                kw['reply_markup']=keyboard({},admin,styled=False)
-            self.files.pop(asset,None)
-            await self.bot.send_message(text=caption,**kw)
+                    await self.bot.send_message(chat_id=u,text=caption,**kw)
+                return
+            except BadRequest as exc:
+                if 'message is not modified' in str(exc).lower():return
+                self.files.pop(banner,None)
+                if plain:
+                    # Deleted or otherwise uneditable message. Never replay the action.
+                    if query and use_photo:
+                        await self.bot.send_photo(chat_id=u,photo=media[banner].read_bytes(),caption=caption,**kw)
+                    else:
+                        await self.bot.send_message(chat_id=u,text=caption,**kw)
     async def update(self,update):
         q=update.pre_checkout_query
         if q:
@@ -129,10 +142,6 @@ class Hub:
             return
         nonce=None
         if query:
-            try:
-                await query.answer()
-            except TelegramError:
-                pass
             nonce,_,action=(query.data or '').partition(':')
             if not action.strip() or not nonce:
                 return
@@ -156,13 +165,19 @@ class Hub:
         try:
             result=self.store.handle(u,action,update.update_id,self.bot.username,nonce)
         except ValueError as e:
+            if query:
+                await query.answer(str(e)[:190],show_alert=True)
+                return
             await self.bot.send_message(u,str(e)+'\n/start · /balance · /resume')
             return
+        if query:
+            try:await query.answer()
+            except TelegramError:pass
         # A stale confirmation must never repeat an operation or post a
         # warning to the chat. The current keyboard remains valid.
         if query and result and not result[3]:
             return
-        await self.send(u,result)
+        await self.send(u,result,query=query,action=action)
 
 def parse_owner_ids(value):
     """Keep the original order for Telegram sticker-set ownership."""
@@ -223,7 +238,7 @@ async def main():
             hub.panel.icons.update(await admin_pack(bot,owner))
         except TelegramError as e:
             print('Admin emoji:',type(e).__name__)
-        commands=dict(start='Главное меню',balance='Баланс',shop='Пополнить за Stars',games='Игры',daily='Бонус',leaders='Лидеры',tickets='Тикеты',withdraw='Вывод от 500 🍌',resume='Продолжить',last='Результат',emoji='Эмодзи',ref='Друзья',top='Турнир',help='Правила',terms='Условия',paysupport='Поддержка',id='Мой ID',bonus='Бонусы',profile='Профиль',stop='Отключить рассылки',subscribe='Включить рассылки',**names)
+        commands=dict(jackpot='Джекпот 777',start='Главное меню',balance='Баланс',shop='Пополнить за Stars',games='Игры',daily='Бонус',leaders='Лидеры',tickets='Тикеты',withdraw='Вывод от 500 🍌',resume='Продолжить',last='Результат',emoji='Эмодзи',ref='Друзья',top='Турнир',help='Правила',terms='Условия',paysupport='Поддержка',id='Мой ID',bonus='Бонусы',profile='Профиль',stop='Отключить рассылки',subscribe='Включить рассылки',**names)
         await bot.set_my_commands([BotCommand(k,v) for k,v in commands.items()])
         from mailer import deliver
         worker=asyncio.create_task(deliver(bot,db))

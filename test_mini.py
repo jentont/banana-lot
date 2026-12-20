@@ -129,3 +129,14 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(panel['text'],'Выдано')
         self.assertEqual(self.store.load(2)['balance'],200)
         self.assertIn('Выдано',str((await self.send('tickets',2))['buttons']))
+    async def test_slots_result_and_history(self):
+        from unittest.mock import patch
+        menu=await self.send('bonus')
+        await self.send('daily',nonce=menu['nonce'])
+        start=await self.send('slots 10')
+        with patch('games.rng.choice',return_value='7️⃣'):
+            result=await self.send('play slots 10 go',nonce=start['nonce'])
+        self.assertEqual(result['reveal']['value'],['7️⃣']*3)
+        self.assertEqual(result['balance'],500)
+        self.assertIn('Ты · 500',(await self.send('jackpot'))['text'])
+        self.assertEqual((await self.client.get('/assets/09slots.png')).status,200)

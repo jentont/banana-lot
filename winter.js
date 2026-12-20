@@ -1,4 +1,4 @@
-const artKeys=['plinko','mines','dice','blackjack','chest','coin','darts','lucky','tower']
+const artKeys=['plinko','mines','dice','blackjack','chest','coin','darts','lucky','tower','slots']
 function snow(){
  const canvas=q('#flakes'),ctx=canvas.getContext('2d'),motion=matchMedia('(prefers-reduced-motion: reduce)')
  if(!ctx)return
@@ -27,6 +27,7 @@ function heading(name,back='start'){
  h.append(el('h1','',name));main.append(h)
 }
 function scene(key){
+ if(key==='slots')return el('i','scene slotArt')
  let n=artKeys.indexOf(key),i=el('i','scene')
  i.style.setProperty('--pos',(n%3)*50+'% '+Math.floor(n/3)*50+'%')
  return i
@@ -88,7 +89,16 @@ function field(r,action){
 function arena(r,action){
  if(r.game==='mines')return field(r,action)
  let box=el('div','arena'),v=r.value
- if(r.game==='blackjack'){
+ if(r.game==='slots'){
+  const machine=el('div','machine')
+  v.forEach((value,i)=>{
+   const reel=el('div','reel'),strip=el('div','reelStrip')
+   strip.style.setProperty('--duration',(.8+i*.32)+'s')
+   for(const symbol of ['🍌','🍒','🍋','⭐','💎','7️⃣','🍌','🍒','🍋','⭐',value])strip.append(el('span','',symbol))
+   reel.append(strip);machine.append(reel)
+  })
+  box.append(machine)
+ }else if(r.game==='blackjack'){
   for(const [label,cards] of [['Дилер',state.turn?[...r.dealer,'?']:r.dealer],['Вы',r.player]]){
    let hand=el('div','hand')
    cards.forEach((c,i)=>{
@@ -156,7 +166,7 @@ function playScreen(action){
   arena(r,action)
   if(state.reveal){
    panel.classList.add('reveal')
-   panel.style.setProperty('--wait',(({plinko:1.55,mines:0,blackjack:.35,darts:.55})[key]??.75)+'s')
+   panel.style.setProperty('--wait',(({slots:1.45,plinko:1.55,mines:0,blackjack:.35,darts:.55})[key]??.75)+'s')
    let delta=r.prize-r.cost
    panel.append(el('div','result',(delta>0?'+':'')+num(delta)+' 🍌'))
   }
@@ -173,5 +183,6 @@ function playScreen(action){
  panel.append(poster,el('p','',(choices.length?lines:lines.slice(1,-1)).join('\n')));main.append(panel)
  if(choices.length)controls(choices)
  else stake(key)
+ if(key==='slots')main.append(btn('🎰 Джекпот',()=>run('jackpot'),'cell full'))
  return true
 }

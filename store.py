@@ -15,9 +15,9 @@ TERMS='1 ⭐ = 1 🍌. Бананы действуют в игре, заявки
 
 POLICY="""Условия Banana Lot · редакция 2
 
-Только для совершеннолетних там, где это разрешено. Можно играть бесплатно. Заявка на ручной вывод от 500 🍌 списывает резерв с доступного баланса. При отказе резерв возвращается. Одобрение не означает выдачу. Способ и условия выдачи уточни у @rifonv до покупки. Автоматической конвертации в Stars нет.
+18+ там, где разрешено. Есть бесплатная игра. Ручной вывод от 500 🍌. Сумма резервируется до выдачи или возвращается при отказе. Способ и условия выдачи уточни у @rifonv до покупки. Автоматической конвертации в Stars нет.
 
-За 1 ⭐ начисляется 1 🍌 после подтверждения Telegram. Перед оплатой проверь сумму. Поддержка и запросы на возврат — @rifonv или /paysupport. Приложи чек и ID операции. Не отправляй пароли и коды.
+За 1 ⭐ начисляется 1 🍌 после подтверждения Telegram. Поддержка и запросы на возврат — @rifonv или /paysupport. Приложи чек и ID операции. Не отправляй пароли и коды.
 
 Ставка списывается при старте партии. Можно потерять всю ставку. Условия показаны до начала. Изменения действуют для новых партий. /resume продолжает активную игру. Запрещены читы, автоматическая игра и злоупотребление бонусами. При нарушении возможна блокировка.
 
@@ -146,6 +146,7 @@ class Store:
         if cmd in ('games','bonus','profile') and not s.get('round'):
             if cmd=='games':
                 available=[b for b in CATALOG if b[1] not in cfg['disabled']]
+                if 'slots' not in cfg['disabled']:available.insert(-1,('🎰 Джекпот','jackpot'))
                 return ('Выбери игру' if len(available)>1 else 'Все игры на паузе')+'\n'+bal,available,None
             if cmd=='profile':
                 return 'Мой профиль\n'+bal,PROFILE,None
@@ -160,6 +161,11 @@ class Store:
             return '🍌 BANANA LOT · Yellow Pack',HOME,None
         if cmd=='ref':
             return f"👤 Приглашай друзей и получай 10% от покупок в бананах. Начислено {s.get('earned',0)} 🍌\nhttps://t.me/{username}?start=ref_{u}",HOME,None
+        if cmd=='jackpot':
+            rows=self.db.execute("SELECT uid,prize FROM rounds WHERE game='slots' AND cost>0 AND prize=cost*50 ORDER BY rowid DESC LIMIT 5")
+            wins=[('Ты' if uid==u else 'Игрок '+str(uid)[-4:])+f' · {prize} 🍌' for uid,prize in rows]
+            buttons=[] if 'slots' in cfg['disabled'] else [('🎰 Слоты','slots')]
+            return '🎰 Джекпот · 777\n'+rules['slots']+'\n\nПоследние джекпоты\n'+'\n'.join(wins or ['Пока нет победителей.']),buttons+HOME,'slots'
         if cmd=='leaders':
             rows=self.db.execute('SELECT uid,count(*) FROM rounds WHERE prize>cost GROUP BY uid ORDER BY 2 DESC,uid LIMIT 10')
             lines=[f"{i}. {'Ты' if uid==u else 'Игрок '+str(uid)[-4:]} · {wins}" for i,(uid,wins) in enumerate(rows,1)]
@@ -173,7 +179,7 @@ class Store:
             if s.get('policy')!=2:
                 if cmd!='accept' or s.get('offer')!='v2:'+args[0]:
                     s['offer']='v2:'+args[0]
-                    return POLICY+'\n\nВыбрано '+args[0]+' ⭐. Подтверждение откроет счёт.',[('Мне есть 18, условия принимаю','accept '+args[0]),('Отмена','start')],None
+                    return POLICY+'\n\nВыбрано '+args[0]+' ⭐. Открыть счёт?',[('Мне есть 18, условия принимаю','accept '+args[0]),('Отмена','start')],None
                 s.update(policy=2,accepted=now)
                 s.pop('offer',None)
             key=secrets.token_hex(16)
@@ -209,7 +215,7 @@ class Store:
                 n=len(r['path'])
                 buttons=[(f'🏠 {i+1}',f'move {i}') for i in range(3)]
                 if n:buttons.append((f'Забрать {tower_value(r,n)} 🍌','move take'))
-                return f'Этаж {n+1}/8 · шанс 2 из 3 · далее {tower_value(r,n+1)} 🍌',buttons,None
+                return f'Этаж {n+1}/8 · шанс 2 из 3 · далее {tower_value(r,n+1)} 🍌',buttons,'tower'
             if game=='mines':
                 buttons=[('🍌' if i in r['opened'] else '▫️',f'move {i}') for i in range(25)]
                 if r['opened']:
@@ -243,6 +249,7 @@ class Store:
         asset='win' if prize>cost else 'loss' if prize<cost else None
         s['last']=f"{names[game]} · {label}\nСписано {cost} · Выплата {prize} 🍌 · Итог {prize-cost:+}"
         next_buttons=[('Ещё раз',game)]+HOME
+        if game=='slots':next_buttons.insert(1,('🎰 Джекпот','jackpot'))
         if game=='coin' and 'coin' not in cfg['disabled']:
             next_buttons=[(f'{title} · {bet} 🍌',f'play coin {bet} {value}') for title,value in choices('coin')]+[('Сменить ставку','coin'),('🏠 Меню','start')]
             s['last']+='\nСледующий бросок — новая ставка. Можно закончить через меню.'

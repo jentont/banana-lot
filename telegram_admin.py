@@ -89,7 +89,7 @@ class Panel:
                 rich=re.sub('|'.join(map(re.escape,ids)),lambda m:f'<tg-emoji emoji-id="{ids[m[0]]}">{m[0]}</tg-emoji>',rich)
             if use_photo:
                 file=self.files.get(section) or (ASSETS/f'admin_{section}.png').read_bytes()
-                if q and m.photo:
+                if q:
                     msg=await q.edit_message_media(media=InputMediaPhoto(file,caption=rich,parse_mode='HTML'),**kw)
                 else:
                     msg=await self.bot.send_photo(u,file,caption=rich,parse_mode='HTML',**kw)
@@ -101,7 +101,8 @@ class Panel:
                 await self.bot.send_message(u,rich,parse_mode='HTML',**kw)
         try:
             await draw(self.icons,photo)
-        except BadRequest:
+        except BadRequest as exc:
+            if 'message is not modified' in str(exc).lower():return True
             try:await draw({},photo)
             except BadRequest:
                 self.files.pop(section,None)
