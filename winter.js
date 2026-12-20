@@ -8,7 +8,7 @@ function snow(){
   if(t-last>32){
    last=t
    const w=canvas.width,h=canvas.height
-   ctx.clearRect(0,0,w,h);ctx.fillStyle='#fff9'
+   ctx.clearRect(0,0,w,h);ctx.fillStyle='#ffcf5aa8'
    for(const [x,y,r] of dots){
     ctx.beginPath();ctx.arc(w*x+Math.sin(t/1600+y*40)*10,(h*y+t*.022*r)%h,r,0,Math.PI*2);ctx.fill()
    }
@@ -27,9 +27,8 @@ function heading(name,back='start'){
  h.append(el('h1','',name));main.append(h)
 }
 function scene(key){
- if(key==='slots')return el('i','scene slotArt')
  let n=artKeys.indexOf(key),i=el('i','scene')
- i.style.setProperty('--pos',(n%3)*50+'% '+Math.floor(n/3)*50+'%')
+ i.style.setProperty('--pos',(n%2)*100+'% '+Math.floor(n/2)*25+'%')
  return i
 }
 function gameTitle(key){return state.games.find(g=>g[1]===key)?.[0].split(' ').slice(1).join(' ')||'Партия'}
@@ -168,6 +167,7 @@ function playScreen(action){
    panel.classList.add('reveal')
    panel.style.setProperty('--wait',(({slots:1.45,plinko:1.55,mines:0,blackjack:.35,darts:.55})[key]??.75)+'s')
    let delta=r.prize-r.cost
+   if(delta!==0)panel.append(pic('/assets/gold/'+(delta>0?'win':'loss')+'.png','banner'))
    panel.append(el('div','result',(delta>0?'+':'')+num(delta)+' 🍌'))
   }
   panel.append(el('p','',state.text));main.append(panel)
@@ -178,7 +178,7 @@ function playScreen(action){
  const choices=state.buttons.filter(([,a])=>a.startsWith('play '))
  if(!choices.length&&!state.buttons.some(([,a])=>a.startsWith(key+' ')))return false
  heading(gameTitle(key),choices.length?key:'start')
- let poster=el('div','poster');poster.append(scene(key))
+ let poster=pic('/assets/gold/'+key+'.png','poster')
  let lines=state.text.split('\n')
  panel.append(poster,el('p','',(choices.length?lines:lines.slice(1,-1)).join('\n')));main.append(panel)
  if(choices.length)controls(choices)

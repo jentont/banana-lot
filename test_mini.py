@@ -140,3 +140,10 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result['balance'],500)
         self.assertIn('Ты · 500',(await self.send('jackpot'))['text'])
         self.assertEqual((await self.client.get('/assets/09slots.png')).status,200)
+
+    async def test_gold_artwork(self):
+        names = 'crown balance blackjack chest coin darts dice leaders loss lucky mines plinko profile shop slots start tower win withdraw'
+        for asset in ['gold-games', *('gold/' + name for name in names.split())]:
+            async with self.client.get('/assets/' + asset + '.png') as response:
+                self.assertEqual(response.status, 200, asset)
+                self.assertEqual((await response.read())[:8], b'\x89PNG\r\n\x1a\n', asset)

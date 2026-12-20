@@ -10,7 +10,7 @@ from games import names
 from store import Store, TERMS, HOME
 
 ROOT = Path(__file__).resolve().parent
-FILES = {'/'+p.relative_to(ROOT).as_posix():p for folder in ('assets','emoji')
+FILES = {'/'+p.relative_to(ROOT).as_posix():p for folder in ('assets','assets/gold','emoji')
          for p in (ROOT/folder).iterdir() if p.suffix in ('.png','.jpg','.webm','.gif','.ttf')}
 FILES['/']=ROOT/'mini.html'
 FILES['/winter.css']=ROOT/'winter.css'
