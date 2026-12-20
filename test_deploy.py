@@ -135,3 +135,47 @@ class WithdrawalChatTest(unittest.IsolatedAsyncioTestCase):
         for label in ('Выводы','№1','Отклонить','Подтвердить'):
             result=hub.panel.process(5,next(value for title,value in result[1] if label in title))
         self.assertEqual(store.load(7)['balance'],500)
+
+class PreviousButtonsTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.bot=NS(username='bot',send_message=AsyncMock(),send_photo=AsyncMock(
+            return_value=NS(photo=[NS(file_id='start')])),send_invoice=AsyncMock())
+        self.store=Store(':memory:')
+        self.addCleanup(self.store.db.close)
+        self.hub=Hub(self.bot,self.store,{},'')
+        self.hub.panel=Panel(self.bot,self.store,5)
+        self.event=50
+
+    async def press(self,data):
+        self.event+=1
+        query=NS(data=data,answer=AsyncMock())
+        message=NS(chat=NS(type='private',id=5),text=None,successful_payment=None)
+        await self.hub.update(NS(pre_checkout_query=None,callback_query=query,
+            effective_user=NS(id=5),effective_message=message,update_id=self.event))
+        query.answer.assert_awaited_once()
+
+    async def test_old_bonus_and_menu(self):
+        key=self.store.handle(5,'bonus',1,'bot')[3]
+        self.store.handle(5,'profile',2,'bot')
+        await self.press(key+':daily')
+        await self.press(key+':daily')
+        self.assertEqual(self.store.load(5)['balance'],10)
+        self.assertIn('До бонуса',self.bot.send_message.call_args.kwargs['text'])
+        await self.press(key+':start')
+        self.bot.send_photo.assert_awaited_once()
+        await self.press(key+':mines 10')
+        self.assertIn('play mines 10',str(self.bot.send_photo.call_args.kwargs['reply_markup']))
+
+    async def test_stale_operations_silent(self):
+        key=self.store.handle(5,'daily',1,'bot')[3]
+        current=self.store.handle(5,'mines 10',2,'bot')[3]
+        for action in ('play mines 10 1','move 0','buy 10','accept 10','reserve','submit 500'):
+            await self.press(key+':'+action)
+        await self.press('adm:expired:0')
+        self.bot.send_message.assert_not_awaited()
+        self.bot.send_invoice.assert_not_awaited()
+        self.assertEqual(self.store.load(5)['nonce'],current)
+        self.assertEqual(self.store.load(5)['balance'],10)
+        await self.press(current+':play mines 10 1')
+        self.assertEqual(self.store.load(5)['balance'],0)
+        self.assertEqual(self.store.load(5)['round']['opened'],[])

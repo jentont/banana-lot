@@ -13,6 +13,23 @@ ICONS='🍌 🎰 🎲 🃏 💣 🎯 🪙 🎁 🍀 ⭐ 😢 🏠 💰 👤 🏆
 media={k:next((ROOT/'assets').glob('*'+k+'.png')) for k in ['start',*names] if k not in ('plinko','tower')}
 media.update({k:ROOT/'assets'/(k+'.gif') for k in ['win','loss']})
 
+# Reopen current server state from older Telegram messages. Only the daily
+# reward can credit funds here, guarded by its transactional 24-hour check.
+REUSABLE = {
+    'start','games','bonus','daily','balance','shop','profile','help','terms',
+    'top','leaders','ref','emoji','last','resume','tickets','support','withdraw',
+}
+
+def reusable_button(action):
+    if action in REUSABLE or action in names:
+        return True
+    key, _, arg = action.partition(' ')
+    if key == 'ticket':
+        return bool(re.fullmatch(r'[0-9]{1,19}', arg))
+    # Amount selection previews the rules. Starting the game still requires
+    # a fresh play confirmation.
+    return key in names and bool(re.fullmatch(r'[0-9]{1,5}', arg))
+
 async def pack(bot,owner):
     name='banana_yellow_v1_by_'+bot.username
     try:
@@ -117,6 +134,10 @@ class Hub:
             except TelegramError:
                 pass
             nonce,_,action=(query.data or '').partition(':')
+            if not action.strip() or not nonce:
+                return
+            if reusable_button(action):
+                nonce=None
         elif m.successful_payment:
             p=m.successful_payment
             msg=self.store.credit(u,p.invoice_payload,p.total_amount,p.currency,p.telegram_payment_charge_id)
@@ -136,6 +157,10 @@ class Hub:
             result=self.store.handle(u,action,update.update_id,self.bot.username,nonce)
         except ValueError as e:
             await self.bot.send_message(u,str(e)+'\n/start · /balance · /resume')
+            return
+        # A stale confirmation must never repeat an operation or post a
+        # warning to the chat. The current keyboard remains valid.
+        if query and result and not result[3]:
             return
         await self.send(u,result)
 

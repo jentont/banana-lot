@@ -62,6 +62,10 @@ class Panel:
             return False
         elif text.startswith('adm:'):
             return True
+        if q:
+            session=self.sessions.get(u,{})
+            if session.get('until',0)<now() or text not in session.get('buttons',{}):
+                return True
         result,buttons,doc=self.process(u,text)
         if doc:
             filename,raw=doc
