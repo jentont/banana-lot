@@ -21,7 +21,8 @@ def stamp(t):
     return datetime.fromtimestamp(t,timezone(timedelta(hours=3))).strftime('%d.%m %H:%M') if t else '—'
 
 class Panel:
-    def __init__(self,bot,store,owner,demo=False):
+    def __init__(self,bot,store,owner,demo=False,*,crypto_file=None):
+        self.crypto_file=None if demo else crypto_file
         self.bot,self.store,self.demo=bot,store,demo
         ids=(owner,) if isinstance(owner,int) else owner
         self.owners=frozenset(uid for uid in ids if uid>0)
@@ -57,6 +58,14 @@ class Panel:
             text=q.data
         elif text.split('@')[0]=='/admin' or text in ('👑 Управление','Управление'):
             text='/admin'
+        elif (u in self.owners and self.crypto_file
+              and self.sessions.get(u,{}).get('input')!='crypto'
+              and re.fullmatch(r'[0-9]{1,16}:[A-Za-z0-9_-]{20,128}',text)):
+            # Never pass a late credential to broadcasts or support after a restart.
+            try:await m.delete()
+            except TelegramError:pass
+            await self.bot.send_message(u,'Токен не сохранён. Проверь удаление сообщения и открой /admin → Платежи → Crypto Pay.')
+            return True
         elif not text or text.startswith('/') or not self.sessions.get(u,{}).get('input'):
             self.sessions.pop(u,None)
             return False
@@ -66,7 +75,23 @@ class Panel:
             session=self.sessions.get(u,{})
             if session.get('until',0)<now() or text not in session.get('buttons',{}):
                 return True
+        notice=''
+        if not q and self.sessions.get(u,{}).get('input')=='crypto' and text!='/admin':
+            from crypto_settings import save_token
+            session=self.sessions.pop(u)
+            try:
+                await m.delete()
+            except TelegramError:
+                notice='Не удалось удалить сообщение. Удали его вручную и перевыпусти токен.'
+            else:
+                if u in self.owners and self.crypto_file and session['until']>=now():
+                    notice=await save_token(self.crypto_file,text,self.bot.token)
+                else:
+                    notice='Сессия истекла. Токен не сохранён.'
+            text='/admin'
         result,buttons,doc=self.process(u,text)
+        if notice:
+            result=notice+'\n\n'+result
         if doc:
             filename,raw=doc
             await self.bot.send_document(u,raw,filename=filename,protect_content=filename!="description.png",write_timeout=60)
@@ -195,9 +220,24 @@ class Panel:
             rows=sql('select game,count(*) from rounds where ts>=? group by game order by 2 desc',(start,))
             return f'📊 За {days} дн. · МСК\n\nИгроков всего {total} · играли {active}\nПартий {n} · с прибылью {win}\nСтавки {cost} 🍌\nВыплаты {prize} 🍌\nПокупки {stars} ⭐\n\n'+'\n'.join(f'{names.get(k,"Архив")} · {v}' for k,v in rows),[('Сегодня','stats 1'),('Неделя','stats 7'),('30 дней','stats 30')]+BACK
         if cmd=='pay':
+            links=[('Crypto Pay','crypto')] if owner and self.crypto_file else []
             n,total=sql('select count(*),coalesce(sum(amount),0) from payments').fetchone()
             rows=sql('select uid,amount,ts from payments left join receipts on id=charge order by payments.rowid desc limit 15')
-            return f'⭐ Зачислено {total} Stars · {n} платежей\n\nПоследние операции · МСК\n'+'\n'.join(f'{stamp(t)} · {uid} · {a} ⭐' for uid,a,t in rows),BACK
+            return f'⭐ Зачислено {total} Stars · {n} платежей\n\nПоследние операции · МСК\n'+'\n'.join(f'{stamp(t)} · {uid} · {a} ⭐' for uid,a,t in rows),links+BACK
+        if cmd=='crypto':
+            if not owner or not self.crypto_file:raise ValueError('Нет доступа.')
+            if arg=='edit':
+                return ask('Пришли только API-токен приложения Crypto Pay одним сообщением. Бот удалит сообщение перед проверкой. Не отправляй токен BotFather.','crypto')
+            if arg=='remove':
+                return 'Удалить токен с сервера? В Crypto Pay он останется действующим.',[('Удалить с сервера','crypto delete'),('Отмена','crypto')]
+            if arg=='delete':
+                try:self.crypto_file.unlink(missing_ok=True)
+                except OSError:return 'Не удалось удалить токен.',BACK
+            saved=self.crypto_file.is_file()
+            items=[('Заменить токен' if saved else 'Вставить токен','crypto edit')]
+            if saved:items.append(('Удалить токен','crypto remove'))
+            status='Токен сохранён' if saved else 'Токен не задан'
+            return f'Crypto Pay · {status}\nПополнение бананов доступно только через Stars.',items+[('Платежи','pay')]
         if cmd=='users':
             off=int(arg or 0)
             rows=sql('select id from users order by id desc limit 9 offset ?',(off,)).fetchall()

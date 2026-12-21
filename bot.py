@@ -232,7 +232,7 @@ async def main():
             ids,link={},''
         hub=Hub(bot,db,ids,link)
         from telegram_admin import Panel
-        hub.panel=Panel(bot,db,owners)
+        hub.panel=Panel(bot,db,owners,crypto_file=path.parent/'crypto-pay.key')
         hub.panel.icons=ids.copy()
         try:
             hub.panel.icons.update(await admin_pack(bot,owner))
