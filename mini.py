@@ -10,7 +10,7 @@ from games import names
 from store import Store, TERMS, HOME
 
 ROOT = Path(__file__).resolve().parent
-FILES = {'/'+p.relative_to(ROOT).as_posix():p for folder in ('assets','assets/gold','emoji')
+FILES = {'/'+p.relative_to(ROOT).as_posix():p for folder in ('assets','assets/gold','assets/sections','emoji')
          for p in (ROOT/folder).iterdir() if p.suffix in ('.png','.jpg','.webm','.gif','.ttf')}
 FILES['/']=ROOT/'mini.html'
 FILES['/winter.css']=ROOT/'winter.css'
@@ -63,7 +63,7 @@ def application(store,bot,owners,origin,*,demo=False):
             state=panel.sessions.get(u,{})
             section=state.get('section','home')
             field=state.get('input')
-            src='/assets/admin_'+section+'.png'
+            src='/assets/sections/admin.jpg' if section=='home' else '/assets/admin_'+section+'.png'
             if doc:
                 filename,raw=doc
                 if demo:

@@ -92,6 +92,15 @@ class Test(unittest.TestCase):
             self.assertEqual(sticker.format,'video')
             self.assertEqual(len(sticker.emoji_list),1)
             self.assertTrue(sticker.sticker.attach_uri)
+    def test_section_banners(self):
+        bot=SimpleNamespace(username='bot',send_photo=AsyncMock(return_value=None))
+        hub=Hub(bot,self.db,{},'')
+        for action in ('start','menu','games','profile','balance','shop','bonus','withdraw'):
+            result=self.call('start' if action=='menu' else action)
+            asyncio.run(hub.send(1,result,action=action))
+            expected=ROOT/'assets'/'sections'/f'{action}.jpg'
+            self.assertTrue(bot.send_photo.call_args.kwargs['photo']==expected.read_bytes(),action)
+
     def test_hub(self):
         bot=SimpleNamespace(username='bot',send_message=AsyncMock(),send_photo=AsyncMock(),send_invoice=AsyncMock())
         h=Hub(bot,self.db,{},'')

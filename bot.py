@@ -11,7 +11,8 @@ from store import Store, HOME, TERMS, names, MENU, BONUS
 ROOT=Path(__file__).resolve().parent
 ICONS='🍌 🎰 🎲 🃏 💣 🎯 🪙 🎁 🍀 ⭐ 😢 🏠 💰 👤 🏆 📅'.split()
 media={p.stem:p for p in (ROOT/'assets'/'gold').glob('*.png')}
-BANNERS={'top':'leaders','jackpot':'slots','buy':'shop','accept':'shop','reserve':'withdraw'}
+media.update({p.stem:p for p in (ROOT/'assets'/'sections').glob('*.jpg') if p.stem!='admin'})
+BANNERS={'top':'leaders','jackpot':'slots','buy':'shop','accept':'shop','reserve':'withdraw','daily':'bonus'}
 
 # Reopen current server state from older Telegram messages. Only the daily
 # reward can credit funds here, guarded by its transactional 24-hour check.
@@ -83,6 +84,8 @@ class Hub:
             text+='\nПак пока не опубликован.'
         cmd=action.partition(' ')[0]
         banner=asset if asset in media else BANNERS.get(cmd,cmd)
+        if asset=='start' and (query or cmd=='menu'):
+            banner='menu'
         if banner not in media:banner='start'
         panel=getattr(self,'panel',None)
         admin=bool(panel and panel.allowed(u))
@@ -177,7 +180,7 @@ class Hub:
         # warning to the chat. The current keyboard remains valid.
         if query and result and not result[3]:
             return
-        await self.send(u,result,query=query,action=action)
+        await self.send(u,result,query=query,action='menu' if quick=='start' else action)
 
 def parse_owner_ids(value):
     """Keep the original order for Telegram sticker-set ownership."""

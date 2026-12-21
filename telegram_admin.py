@@ -113,7 +113,8 @@ class Panel:
             if ids:
                 rich=re.sub('|'.join(map(re.escape,ids)),lambda m:f'<tg-emoji emoji-id="{ids[m[0]]}">{m[0]}</tg-emoji>',rich)
             if use_photo:
-                file=self.files.get(section) or (ASSETS/f'admin_{section}.png').read_bytes()
+                path=ASSETS/('sections/admin.jpg' if section=='home' else f'admin_{section}.png')
+                file=self.files.get(section) or path.read_bytes()
                 if q:
                     msg=await q.edit_message_media(media=InputMediaPhoto(file,caption=rich,parse_mode='HTML'),**kw)
                 else:

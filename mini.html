@@ -36,9 +36,11 @@ function render(action){
  if(!admin && playScreen(action))return
  if(!admin)heading(({'jackpot':'Джекпот','leaders':'Лидеры','tickets':'Тикеты','support':'Поддержка','withdraw':'Заявка','ticket':'Обращение','bonus':'Бонусы','shop':'Пополнение','balance':'Баланс','profile':'Профиль','top':'Турнир','terms':'Условия','ref':'Друзья','help':'Правила','emoji':'Эмодзи','last':'Результат','daily':'Бонус'})[action.split(' ')[0]]||'Banana Lot')
  let p=el('div','panel')
- const hero={profile:'profile',leaders:'leaders',top:'leaders',balance:'balance',jackpot:'slots',shop:'shop',withdraw:'withdraw'}[action]
- if(hero&&!admin)p.append(pic('/assets/gold/'+hero+'.png','banner'))
- else if(state.src)p.append(pic(state.src,'banner'+(state.src.endsWith('.gif')?' gif':'')+(admin?' adminBanner':'')))
+ const hero={leaders:'leaders',top:'leaders',jackpot:'slots'}[action]
+ const section={profile:'profile',balance:'balance',shop:'shop',withdraw:'withdraw',bonus:'bonus',daily:'bonus',games:'games',buy:'shop'}[action.split(' ')[0]]
+ if(section&&!admin)p.append(pic('/assets/sections/'+section+'.jpg','banner'))
+ else if(hero&&!admin)p.append(pic('/assets/gold/'+hero+'.png','banner'))
+ else if(state.src)p.append(pic(state.src,'banner'+(state.src.endsWith('.gif')?' gif':'')+(admin&&state.src.startsWith('/assets/admin_')?' adminBanner':'')))
  p.append(el('p','',state.text));main.append(p)
  let items=state.buttons
  if(action==='emoji'){
