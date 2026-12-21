@@ -3,7 +3,7 @@ from secrets import SystemRandom
 
 
 rng = SystemRandom()
-names = dict(plinko="🔵 Плинко", tower="🏠 Tower", dice="🎲 Кости", blackjack="🃏 Блэкджек",
+names = dict(plinko="⭐ Плинко", tower="🏠 Tower", dice="🎲 Кости", blackjack="🃏 Блэкджек",
              mines="💣 Мины", darts="🎯 Дартс", coin="🪙 Монетка",
              chest="🎁 Сундук", lucky="🍀 Лаки банан", slots="🎰 Слоты")
 PLINKO=(600,250,140,75,40,75,140,250,600)

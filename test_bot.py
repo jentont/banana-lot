@@ -5,6 +5,15 @@ from bot import *
 from games import *
 
 class Test(unittest.TestCase):
+    def test_game_buttons_use_yellow_pack(self):
+        ids = {icon: str(i+1) for i, icon in enumerate(ICONS)}
+        for game, label in names.items():
+            _, markup = layout('', [(label, game)], 'n', ids, '')
+            button = markup.inline_keyboard[0][0]
+            self.assertTrue(button.icon_custom_emoji_id, game)
+            self.assertEqual(button.text, label.split(' ', 1)[1])
+            self.assertEqual(button.callback_data, 'n:' + game)
+
     def setUp(self):
         self.db=Store(':memory:')
         self.n=0
