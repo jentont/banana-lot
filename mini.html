@@ -22,22 +22,40 @@ const tg=window.Telegram?.WebApp, el=(tag,c='',t='')=>{let e=document.createElem
 const marks='🍌 🎰 🎲 🃏 💣 🎯 🪙 🎁 🍀 ⭐ 😢 🏠 💰 👤 🏆 📅 👑 📊 👥 🎮 💳 📣 🛠 📋 🔑'.split(' ')
 let state={},busy=false,timer,tab='start'
 function pic(src,cls=''){let i=el('img',cls);i.src=src;i.alt='';return i}
-function btn(label,fn,cls=''){let b=el('button',cls);b.type='button';b.onclick=fn;let idx=marks.indexOf(label.split(' ')[0]);if(idx>=0&&label.includes(' ')){b.append(pic('/emoji/'+idx+'.png','icon'));label=label.slice(label.indexOf(' ')+1)}b.append(label);return b}
+function packIcon(idx,cls='icon'){
+ const src='/emoji/'+idx,still=pic(src+'.png',cls),v=el('video',cls)
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches||!v.canPlayType('video/webm; codecs="vp9"'))return still
+ v.autoplay=v.muted=v.loop=v.playsInline=true
+ v.poster=still.src;v.onerror=()=>v.replaceWith(still);v.src=src+'.webm'
+ return v
+}
+function decorate(node){
+ const parts=node.textContent.split(new RegExp('('+marks.join('|')+')','u'))
+ if(parts.length<2)return
+ node.replaceChildren(...parts.map((s,i)=>i%2?packIcon(marks.indexOf(s),'inlineIcon'):s))
+}
+function btn(label,fn,cls=''){
+ let b=el('button',cls);b.type='button';b.onclick=fn
+ let idx=marks.indexOf(label.split(' ')[0])
+ if(idx>=0&&label.includes(' ')){b.append(packIcon(idx));label=label.slice(label.indexOf(' ')+1)}
+ else if(cls==='cell'&&label&&!/[0-9🍌⭐▫]/u.test(label))b.append(packIcon(state.section?23:0))
+ b.append(label);return b
+}
 function say(s){let e=q('#error');e.textContent=s;e.hidden=false;clearTimeout(timer);timer=setTimeout(()=>e.hidden=true,4000)}
 const num=n=>n.toLocaleString('ru-RU')
 const links=[['start','Игры','M3 16L5 8Q6 5 10 6H14Q18 5 19 8L21 16Q21 21 16 16H8Q3 21 3 16 M7 11H11M9 9V13M15 12H15.2M17 10H17.2'],['bonus','Бонусы','M3 9H21V13H3Z M5 13V21H19V13 M12 9V21 M12 9C-1 8 8 -4 12 9C25 8 16 -4 12 9'],['top','Турнир','M6 4H18V9Q18 15 12 15Q6 15 6 9Z M6 6H2Q2 12 7 12M18 6H22Q22 12 17 12M12 15V20M8 21H16'],['profile','Профиль','M16 7A4 4 0 1 1 8 7A4 4 0 1 1 16 7 M4 21Q4 14 12 14Q20 14 20 21'],['/admin','Админка','M12 2L21 6V12Q20 18 12 22Q4 18 3 12V6Z M8 12L11 15L16 9']]
 function render(action){
  main.replaceChildren();nav.replaceChildren();q('.demo').hidden=!state.demo;q('#wallet').textContent='🍌 '+num(state.balance)
  let admin=!!state.section
- if(admin)tab='/admin';else if(links.some(x=>x[0]===action))tab=action;else if(!['daily'].includes(action))tab=['tickets','ticket','support','withdraw','submit','balance','shop','terms','ref','emoji','last','help'].includes(action)?'profile':'start'
+ if(admin)tab='/admin';else if(['spin','free','promo','daily'].includes(action.split(' ')[0])||action.startsWith('submit ')&&tab==='bonus')tab='bonus';else if(links.some(x=>x[0]===action))tab=action;else tab=['tickets','ticket','support','withdraw','submit','balance','shop','terms','ref','emoji','last','help'].includes(action)?'profile':'start'
  for(const [key,name,path] of links.slice(0,state.admin?5:4)){
  let b=btn('',()=>run(key,key==='/admin'),tab===key?'active':'');b.setAttribute('aria-label',name);b.title=name;b.insertAdjacentHTML('afterbegin','<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>');nav.append(b)}
  if(state.src==='/assets/00start.png')return home()
  if(!admin && playScreen(action))return
- if(!admin)heading(({'jackpot':'Джекпот','leaders':'Лидеры','tickets':'Тикеты','support':'Поддержка','withdraw':'Заявка','ticket':'Обращение','bonus':'Бонусы','shop':'Пополнение','balance':'Баланс','profile':'Профиль','top':'Турнир','terms':'Условия','ref':'Друзья','help':'Правила','emoji':'Эмодзи','last':'Результат','daily':'Бонус'})[action.split(' ')[0]]||'Banana Lot')
+ if(!admin)heading(({'spin':'Бесплатный спин','promo':'Промокод','jackpot':'Джекпот','leaders':'Лидеры','tickets':'Тикеты','support':'Поддержка','withdraw':'Заявка','ticket':'Обращение','bonus':'Бонусы','shop':'Пополнение','balance':'Баланс','profile':'Профиль','top':'Турнир','terms':'Условия','ref':'Друзья','help':'Правила','emoji':'Эмодзи','last':'Результат','daily':'Бонус'})[action.split(' ')[0]]||(tab==='bonus'?'Промокод':'Banana Lot'))
  let p=el('div','panel')
  const hero={leaders:'leaders',top:'leaders',jackpot:'slots'}[action]
- const section={profile:'profile',balance:'balance',shop:'shop',withdraw:'withdraw',bonus:'bonus',daily:'bonus',games:'games',buy:'shop'}[action.split(' ')[0]]
+ const section=tab==='bonus'?'bonus':{profile:'profile',balance:'balance',shop:'shop',withdraw:'withdraw',games:'games',buy:'shop'}[action.split(' ')[0]]
  if(section&&!admin)p.append(pic('/assets/sections/'+section+'.jpg','banner'))
  else if(hero&&!admin)p.append(pic('/assets/gold/'+hero+'.png','banner'))
  else if(state.src)p.append(pic(state.src,'banner'+(state.src.endsWith('.gif')?' gif':'')+(admin&&state.src.startsWith('/assets/admin_')?' adminBanner':'')))
@@ -50,6 +68,7 @@ function render(action){
  if(state.field||bet){
  let f=el('form'),input=el((state.field?.startsWith('compose')||state.field==='support'||state.field?.startsWith('reply '))?'textarea':'input')
  input.placeholder=bet?'Ставка от 10 до 10 000':'Введите ответ';input.required=true
+ if(state.field==='promo')input.placeholder=admin?'BANANA 30 100 7':'Промокод'
  if(state.field==='withdraw'){input.type='number';input.min=500;input.max=state.balance;input.placeholder='От 500 🍌'}
  if(bet){input.type='number';input.min=10;input.max=10000}
  let submit=el('button','gold',bet?'Выбрать':'Далее');f.append(input,submit)
@@ -68,7 +87,9 @@ async function run(action,admin=false){
  if(r.status===409){busy=false;say('Состояние изменилось. Обновляем меню.');return run('start')}
  if(r.status===422)return say((await r.json()).error)
  if(!r.ok)throw Error()
- state=await r.json();render(action);if(!action.startsWith('move ')||state.reveal)window.scrollTo(0,0)
+ state=await r.json();render(action)
+ document.querySelectorAll('#wallet,main p,main .result').forEach(decorate)
+ if(!action.startsWith('move ')||state.reveal)window.scrollTo(0,0)
  if(state.invoice){busy=false;tg.openInvoice(state.invoice,status=>{if(status==='paid')setTimeout(()=>run('balance'),900);else run('balance')})}
  }catch{say('Не удалось выполнить запрос. Проверь связь и открой меню.')}finally{busy=false}
 }

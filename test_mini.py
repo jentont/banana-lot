@@ -35,6 +35,37 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(data['section'],'home')
         stats=await self.send(data['buttons'][0][1],admin=True)
         self.assertEqual(stats['section'],'stats')
+    async def test_promo_admin_and_redemption(self):
+        panel=await self.send('/admin',admin=True)
+        for label in ('Промокоды','Создать промокод','BANANA 30 1 7','Создать'):
+            action=label if panel['field'] else next(a for k,a in panel['buttons'] if label in k)
+            panel=await self.send(action,admin=True)
+        self.assertIn('0/1',panel['text'])
+        menu=await self.send('bonus',2)
+        form=await self.send('promo',2,nonce=menu['nonce'])
+        self.assertEqual(form['field'],'promo')
+        result=await self.send('submit banana',2,nonce=form['nonce'])
+        self.assertEqual(result['balance'],30)
+        await self.send('submit banana',2,nonce=form['nonce'],status=409)
+        self.store.handle(3,'promo BANANA',1,'test')
+        self.assertEqual(self.store.load(3)['balance'],0)
+
+    async def test_shared_free_spin(self):
+        from unittest.mock import patch
+        menu=await self.send('bonus')
+        pick=await self.send('spin',nonce=menu['nonce'])
+        with patch('games.rng.choice',return_value='7️⃣'):
+            result=await self.send('free slots',nonce=pick['nonce'])
+        self.assertEqual(result['balance'],1500)
+        self.assertEqual(result['reveal']['cost'],0)
+        await self.send('free lucky',nonce=pick['nonce'],status=409)
+        self.assertIn('До спина',self.store.handle(1,'free lucky',1,'test')[0])
+        menu=await self.send('bonus')
+        self.assertEqual((await self.send('daily',nonce=menu['nonce']))['balance'],1510)
+        with patch('store.time.time',return_value=self.store.load(1)['free_spin']+86400),patch('games.rng.choices',return_value=[1]):
+            self.store.handle(1,'free lucky',2,'test')
+        self.assertEqual(self.store.load(1)['balance'],1555)
+
     async def test_store(self):
         menu=await self.send('bonus')
         await self.send('daily',nonce=menu['nonce'])

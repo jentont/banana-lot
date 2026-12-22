@@ -1,4 +1,5 @@
 import tickets
+import promos
 """Native private-chat admin menu. All permissions checked on each update."""
 from pathlib import Path
 import html,re
@@ -106,7 +107,8 @@ class Panel:
                 for label,action in buttons[i:i+2]:
                     prefix,_,rest=label.partition(' ')
                     icon=ids.get(prefix)
-                    row.append(InlineKeyboardButton(rest if icon and rest else label,callback_data=action,icon_custom_emoji_id=icon))
+                    default={'stats':'📊','tools':'🛠','users':'👥','games':'🎮','pay':'💳','mail':'📣','admins':'🔑'}.get(section,'📋')
+                    row.append(InlineKeyboardButton(rest if icon and rest else label,callback_data=action,icon_custom_emoji_id=icon or ids.get(default)))
                 rows.append(row)
             kw=dict(reply_markup=InlineKeyboardMarkup(rows) if rows else None)
             rich=html.escape(result)
@@ -177,6 +179,10 @@ class Panel:
             if not sql('SELECT 1 FROM users WHERE id=?',(uid,)).fetchone():
                 raise ValueError('Игрок не найден. Он должен сначала отправить /start.')
             return self.store.load(uid)
+        if cmd in ('promos','publish','newpromo','disablepromo','details') or (cmd=='input' and prev.get('input')=='promo'):
+            if not owner:raise ValueError('Только владелец.')
+            new['section']='tools'
+            return promos.admin(db,u,action,text,prev,new,stamp)
         if cmd=='home':
             items=[('📊 Статистика','stats 7'),('👥 Игроки','users'),('🎮 Игры и шансы','games'),('💳 Платежи','pay'),('📣 Рассылки','mail'),('🛠 Инструменты','tools'),('📋 Журнал','log')]
             count=sql("SELECT count(*) FROM tickets WHERE status='open' AND amount=0").fetchone()[0]
@@ -184,7 +190,7 @@ class Panel:
             if owner:
                 withdrawals=sql("SELECT count(*) FROM tickets WHERE amount>0 AND status IN ('open','approved')").fetchone()[0]
                 items.append((f'Выводы · {withdrawals}','cash'))
-            if owner:items.append(('🔑 Администраторы','admins'))
+            if owner:items.extend([('🎁 Промокоды','promos'),('🔑 Администраторы','admins')])
             return '👑 BANANA LOT\n\n'+('Владелец' if owner else 'Администратор')+f' · {u}\nИгр доступно {len(names)-len(cfg["disabled"])} из {len(names)}\n\n/start — вернуться к игре',items
         if cmd in ('cash','queue'):
             if cmd=='cash' and not owner:raise ValueError('Только владелец.')

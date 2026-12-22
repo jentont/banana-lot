@@ -85,3 +85,4 @@ nav svg{width:25px;height:25px;stroke-width:2.4}nav .active svg{animation:land .
 .chip{background:#1b170d;color:#ffdf77}
 .bonus{border-color:#b98728aa}.summary b,.turnLabel{color:var(--gold)}
 .found,.bomb{border:var(--edge)}
+.inlineIcon{width:1.25em;height:1.25em;vertical-align:-.25em;object-fit:contain;flex-shrink:0}

@@ -62,9 +62,10 @@ def deal(state, game, bet, choice, free=False, odds=ODDS):
         raise ValueError('Выбери вариант на карточке.')
     if state.get('round') or not 10<=bet<=10000 or (not free and state['balance']<bet):
         raise ValueError('Проверь баланс, ставку и активную игру.')
-    if free:raise ValueError('Бесплатные спины отключены.')
-    state['balance'] -= bet
-    r = state['round'] = dict(game=game,bet=bet,free=False,version=2)
+    if free and (game not in ('slots','lucky') or bet!=30):
+        raise ValueError('Неверный бесплатный спин.')
+    if not free:state['balance'] -= bet
+    r = state['round'] = dict(game=game,bet=bet,free=free,version=2)
     if game=='slots':
         reels=r['reveal']=[rng.choice(SYMBOLS) for _ in range(3)]
         jackpot=reels==[SYMBOLS[-1]]*3

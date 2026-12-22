@@ -36,7 +36,7 @@ function home(){
  heading('Главная',false)
  if(state.active)main.append(btn('Продолжить партию',()=>run('resume'),'full gold tight'))
  const gift=btn('',()=>run('bonus'),'bonus')
- gift.append(pic('/emoji/7.png','icon'),'Ежедневные бонусы',el('span','','›'))
+ gift.append(packIcon(7),'Ежедневные бонусы',el('span','','›'))
  let grid=el('div','lobby'),keys=artKeys.filter(k=>state.games.some(g=>g[1]===k))
  keys.forEach((key,i)=>{
   let size=i===keys.length-1&&i%2===0?'strip':[0,3].includes(i%4)?'wide':''

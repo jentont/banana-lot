@@ -17,6 +17,7 @@ BANNERS={'top':'leaders','jackpot':'slots','buy':'shop','accept':'shop','reserve
 # Reopen current server state from older Telegram messages. Only the daily
 # reward can credit funds here, guarded by its transactional 24-hour check.
 REUSABLE = {
+    'spin','promo',
     'start','games','jackpot','bonus','daily','balance','shop','profile','help','terms',
     'top','leaders','ref','emoji','last','resume','tickets','support','withdraw',
 }
@@ -60,8 +61,11 @@ def layout(text,buttons,nonce,ids,link):
         row=[]
         for label,action in group:
             icon=next((x for x in ids if label.startswith(x+' ')),None)
+            fallback={'withdraw':'💰','tickets':'📋','terms':'📋','help':'📋','support':'👤',
+                      'ref':'👤','buy':'⭐','accept':'⭐','reserve':'💰','last':'🏆'}.get(action.split()[0],'🍌')
+            if label=='▫️' or label=='🍌' or label.isdecimal():fallback=None
             row.append(Button(label[len(icon):].strip() if icon else label,
-                              style='primary' if action=='games' else None,callback_data=nonce+':'+action,icon_custom_emoji_id=ids.get(icon)))
+                              style='primary' if action=='games' else None,callback_data=nonce+':'+action,icon_custom_emoji_id=ids.get(icon or fallback)))
         rows.append(row)
     if link and ('BANANA LOT' in text or 'Yellow Pack' in text):
         rows.append([Button('Добавить эмодзи',url=link,icon_custom_emoji_id=ids.get('🍌'))])
@@ -83,6 +87,8 @@ class Hub:
         if 'Yellow Pack' in text and not self.link:
             text+='\nПак пока не опубликован.'
         cmd=action.partition(' ')[0]
+        if cmd in ('spin','promo') or (cmd=='submit' and any(a=='promo' for _,a in buttons)):
+            cmd='bonus'
         banner=asset if asset in media else BANNERS.get(cmd,cmd)
         if asset=='start' and (query or cmd=='menu'):
             banner='menu'
@@ -160,7 +166,7 @@ class Hub:
             cmd=words[0].lstrip('/').split('@')[0].lower() if words else 'start'
             if cmd=='id':
                 return await self.bot.send_message(u,str(u))
-            if cmd in ('move','play','buy','accept','reserve','submit') or not cmd:
+            if cmd in ('move','play','free','buy','accept','reserve','submit') or not cmd:
                 cmd='start'
             action=' '.join([cmd,*words[1:]])
             if not quick and m.text and not m.text.startswith('/') and self.store.load(u).get('form'):
@@ -239,9 +245,12 @@ async def main():
         hub.panel.icons=ids.copy()
         try:
             hub.panel.icons.update(await admin_pack(bot,owner))
+            hub.ids.update(hub.panel.icons)
         except TelegramError as e:
             print('Admin emoji:',type(e).__name__)
+        db.emoji_ids=hub.ids
         commands=dict(jackpot='Джекпот 777',start='Главное меню',balance='Баланс',shop='Пополнить за Stars',games='Игры',daily='Бонус',leaders='Лидеры',tickets='Тикеты',withdraw='Вывод от 500 🍌',resume='Продолжить',last='Результат',emoji='Эмодзи',ref='Друзья',top='Турнир',help='Правила',terms='Условия',paysupport='Поддержка',id='Мой ID',bonus='Бонусы',profile='Профиль',stop='Отключить рассылки',subscribe='Включить рассылки',**names)
+        commands.update(spin='Бесплатный спин',promo='Активировать промокод')
         await bot.set_my_commands([BotCommand(k,v) for k,v in commands.items()])
         from mailer import deliver
         worker=asyncio.create_task(deliver(bot,db))

@@ -1,5 +1,6 @@
 import asyncio
 import tickets
+import promos
 import json, sqlite3, time, secrets
 from datetime import datetime, timezone, timedelta
 from games import ODDS, description, names, rules, choices, deal, advance, mine_value, score, tower_value
@@ -9,7 +10,7 @@ SUPPORT='@rifonv'
 HOME=[('🏠 Меню','start'),('💰 Баланс','balance')]
 MENU=[('🎰 Выбрать игру','games'),('📅 Бонусы','bonus'),('⭐ Пополнить','shop'),('👤 Мой профиль','profile')]
 CATALOG=[(v,k) for k,v in names.items()]+HOME[:1]
-BONUS=[('📅 Получить 10 🍌','daily')]+HOME[:1]
+BONUS=[('📅 Получить 10 🍌','daily'),('🎰 Бесплатный спин','spin'),('🎁 Промокод','promo')]+HOME[:1]
 PROFILE=[('Вывод','withdraw'),('🏆 Лидеры','leaders'),('💬 Тикеты','tickets'),('💰 Баланс','balance'),('Последняя игра','last'),('👤 Друзья','ref'),('🏆 Турнир','top'),('🍌 Эмодзи','emoji'),('Правила','help'),('Условия','terms')]+HOME[:1]
 TERMS='1 ⭐ = 1 🍌. Бананы действуют в игре, заявки на ручной вывод от 500 🍌 через /withdraw. Ставка списывается при старте. Выплата включает ставку. Покупая, принимаешь эти условия. Вопросы и возвраты — '+SUPPORT
 
@@ -29,6 +30,7 @@ class Store:
         self.db=sqlite3.connect(path)
         self.withdrawals=True
         self.db.executescript(tickets.SCHEMA)
+        self.db.executescript(promos.SCHEMA)
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,data TEXT);
         CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,uid INTEGER,amount INTEGER,status TEXT);
@@ -133,6 +135,13 @@ class Store:
             return ('Рассылки отключены. /subscribe — включить.' if s['optout'] else 'Рассылки включены. /stop — отключить.'),HOME,None
         if cmd not in ('help','terms','paysupport') and s.get('blocked') and not (s.get('round') and cmd in ('resume','move','start')):
             return 'Доступ приостановлен. Поддержка '+SUPPORT,[],None
+        if cmd=='promo' or (cmd=='submit' and form=='promo'):
+            s.pop('pending',None)
+            if not args:
+                s['form']='promo'
+                return '🎁 Введи промокод',[('📅 Бонусы','bonus')],None
+            message=promos.redeem(self.db,u,s,' '.join(args),now)
+            return message+f"\n💰 Баланс {s['balance']} 🍌",[('🎁 Другой код','promo'),('📅 Бонусы','bonus')],None
         if cmd in ('tickets','ticket','support','withdraw','submit','reserve'):
             return tickets.user_page(self,u,s,cmd,action.partition(' ')[2].strip())
         if not s.get('round'):
@@ -150,7 +159,7 @@ class Store:
                 return ('Выбери игру' if len(available)>1 else 'Все игры на паузе')+'\n'+bal,available,None
             if cmd=='profile':
                 return 'Мой профиль\n'+bal,PROFILE,None
-            return 'Бонусы · 10 🍌 раз в 24 часа.',BONUS,None
+            return '🎁 Бонусы\n📅 10 🍌 и один бесплатный спин на 30 🍌 каждые 24 часа. Забирай отдельно.',BONUS,None
         if cmd=='terms':
             return POLICY,HOME,None
         if cmd in ('help','paysupport'):
@@ -162,7 +171,7 @@ class Store:
         if cmd=='ref':
             return f"👤 Приглашай друзей и получай 10% от покупок в бананах. Начислено {s.get('earned',0)} 🍌\nhttps://t.me/{username}?start=ref_{u}",HOME,None
         if cmd=='jackpot':
-            rows=self.db.execute("SELECT uid,prize FROM rounds WHERE game='slots' AND cost>0 AND prize=cost*50 ORDER BY rowid DESC LIMIT 5")
+            rows=self.db.execute("SELECT uid,prize FROM rounds WHERE game='slots' AND prize=50*CASE WHEN cost=0 THEN 30 ELSE cost END ORDER BY rowid DESC LIMIT 5")
             wins=[('Ты' if uid==u else 'Игрок '+str(uid)[-4:])+f' · {prize} 🍌' for uid,prize in rows]
             buttons=[] if 'slots' in cfg['disabled'] else [('🎰 Слоты','slots')]
             return '🎰 Джекпот · 777\n'+rules['slots']+'\n\nПоследние джекпоты\n'+'\n'.join(wins or ['Пока нет победителей.']),buttons+HOME,'slots'
@@ -196,6 +205,19 @@ class Store:
         if s.get('round'):
             if cmd=='move' and args:
                 outcome=advance(s['round'],args[0])
+        elif cmd in ('spin','free'):
+            wait=s.get('free_spin',0)+86400-now
+            back=[('📅 Бонусы','bonus')]+HOME[:1]
+            if wait>0:return f'📅 До спина {(wait+59)//60} мин.',back,None
+            available=[k for k in ('slots','lucky') if k not in cfg['disabled']]
+            if cmd=='spin':
+                buttons=[(names[k],'free '+k) for k in available]
+                title='🎁 Один спин на 30 🍌 без списания. Выбери игру.' if buttons else 'Обе игры на паузе.'
+                return title,buttons+back,None
+            if len(args)!=1 or args[0] not in available:
+                raise ValueError('Игра недоступна.')
+            outcome=deal(s,args[0],30,'go' if args[0]=='slots' else '1',free=True,odds=odds)
+            s['free_spin']=now
         elif cmd in names:
             if args:
                 if not args[0].isascii() or not args[0].isdigit() or len(args[0])>5 or not 10<=int(args[0])<=10000:
@@ -249,6 +271,9 @@ class Store:
         asset='win' if prize>cost else 'loss' if prize<cost else None
         s['last']=f"{names[game]} · {label}\nСписано {cost} · Выплата {prize} 🍌 · Итог {prize-cost:+}"
         next_buttons=[('Ещё раз',game)]+HOME
+        if r['free']:
+            s['last']='🎁 Бесплатный спин · 30 🍌\n'+s['last']
+            next_buttons=[('📅 Бонусы','bonus')]+HOME
         if game=='slots':next_buttons.insert(1,('🎰 Джекпот','jackpot'))
         if game=='coin' and 'coin' not in cfg['disabled']:
             next_buttons=[(f'{title} · {bet} 🍌',f'play coin {bet} {value}') for title,value in choices('coin')]+[('Сменить ставку','coin'),('🏠 Меню','start')]

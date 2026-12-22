@@ -35,11 +35,17 @@ async def send_one(bot, store, row):
             return
         text = f'🍌 Вывод №{tid} · {amount} 🍌\nИгрок · ID {uid}'
         if event == 'open':
-            markup = InlineKeyboardMarkup([[
-                InlineKeyboardButton('Одобрить', callback_data=f'wd:approved:{tid}', style='success'),
-                InlineKeyboardButton('Отклонить', callback_data=f'wd:rejected:{tid}', style='danger'),
-            ]])
-            msg = await bot.send_message(chat, text + '\nСумма в резерве.', reply_markup=markup)
+            async def notify(ids):
+                markup = InlineKeyboardMarkup([[
+                    InlineKeyboardButton('Одобрить', callback_data=f'wd:approved:{tid}', style='success',icon_custom_emoji_id=ids.get('💰')),
+                    InlineKeyboardButton('Отклонить', callback_data=f'wd:rejected:{tid}', style='danger',icon_custom_emoji_id=ids.get('😢')),
+                ]])
+                return await bot.send_message(chat, text + '\nСумма в резерве.', reply_markup=markup)
+            ids=getattr(store,'emoji_ids',{})
+            try:msg=await notify(ids)
+            except BadRequest:
+                if not ids:raise
+                msg=await notify({})
             return msg.message_id
         if mid:
             text += '\n' + tickets.STATUS[event]

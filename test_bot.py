@@ -1,4 +1,5 @@
 import unittest
+import time
 from unittest.mock import AsyncMock
 from types import SimpleNamespace
 from bot import *
@@ -100,6 +101,27 @@ class Test(unittest.TestCase):
             asyncio.run(hub.send(1,result,action=action))
             expected=ROOT/'assets'/'sections'/f'{action}.jpg'
             self.assertTrue(bot.send_photo.call_args.kwargs['photo']==expected.read_bytes(),action)
+
+    def test_expired_disabled_and_duplicate_promos(self):
+        db=self.db.db
+        db.execute("INSERT INTO promos VALUES('GIFT',20,10,?,1)",(int(time.time())+1000,))
+        self.call('promo gift')
+        self.call('promo GIFT')
+        self.assertEqual(self.db.load(1)['balance'],20)
+        db.execute("UPDATE promos SET enabled=0")
+        self.call('promo GIFT',2)
+        db.execute("UPDATE promos SET enabled=1,expires=1")
+        self.call('promo GIFT',2)
+        self.assertEqual(self.db.load(2)['balance'],0)
+        self.assertEqual(db.execute('SELECT count(*) FROM redemptions').fetchone()[0],1)
+
+    def test_disabled_spin_keeps_daily_credit(self):
+        self.db.db.execute("""INSERT INTO settings VALUES('games','{"disabled":["slots"],"revision":1,"odds":{}}')""")
+        self.assertNotIn('free slots',dict(self.call('spin')[1]).values())
+        with self.assertRaises(ValueError):self.call('free slots')
+        self.assertNotIn('free_spin',self.db.load(1))
+        self.call('free lucky')
+        self.assertIn('free_spin',self.db.load(1))
 
     def test_hub(self):
         bot=SimpleNamespace(username='bot',send_message=AsyncMock(),send_photo=AsyncMock(),send_invoice=AsyncMock())
