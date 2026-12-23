@@ -76,12 +76,18 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.store.db.execute('select count(*) from rounds').fetchone()[0],1)
         self.assertEqual((await self.send('start'))['balance'],self.store.load(1)['balance'])
     async def test_invoice(self):
+        panel=await self.send('/admin',admin=True)
+        for label in ('Поддержка','@Banana_Help','Подтвердить'):
+            action=label if panel['field'] else next(a for k,a in panel['buttons'] if label in k)
+            panel=await self.send(action,admin=True)
         menu=await self.send('shop')
+        self.assertIn('@Banana_Help',menu['text'])
         terms=await self.send('buy 10',nonce=menu['nonce'])
         self.bot.create_invoice_link.assert_not_awaited()
         order=await self.send('accept 10',nonce=terms['nonce'])
         self.assertTrue(order['invoice'])
         self.assertEqual(self.bot.create_invoice_link.await_args.kwargs['currency'],'XTR')
+        self.assertIn('@Banana_Help',self.bot.create_invoice_link.await_args.kwargs['description'])
         self.assertEqual(order['balance'],0)
     async def test_mine_reveal(self):
         menu=await self.send('bonus')

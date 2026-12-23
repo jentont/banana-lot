@@ -65,6 +65,25 @@ class ChatTest(unittest.TestCase):
         return self.r
     def click(self,label,u=1):
         return self.step(next(key for name,key in self.r[1] if label in name),u)
+    def test_support_contact(self):
+        self.step('/admin')
+        self.click('Поддержка')
+        self.step('https://example.com')
+        self.assertEqual(self.p.sessions[1]['input'],'contact')
+        self.step('New_Support')
+        self.assertEqual(self.db.support,'@rifonv')
+        self.click('Подтвердить')
+        for event,cmd in enumerate(('terms','help','paysupport','balance','shop','tickets','support','buy 10'),100):
+            text=self.db.handle(3,cmd,event,'demo')[0]
+            self.assertIn('@New_Support',text)
+            self.assertNotIn('@rifonv',text)
+        with self.db.db:
+            self.db.db.execute("REPLACE INTO settings VALUES('second_admin','2')")
+        self.assertNotIn('Поддержка',str(self.step('/admin',2)[1]))
+        self.assertNotIn('input',self.p.sessions[2])
+        self.step('adm:nav:contact',2)
+        self.assertNotIn('input',self.p.sessions[2])
+
     def test_roles(self):
         self.assertFalse(self.step('/admin',3)[1])
         self.step('/admin')

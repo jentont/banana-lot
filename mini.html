@@ -68,6 +68,7 @@ function render(action){
  if(state.field||bet){
  let f=el('form'),input=el((state.field?.startsWith('compose')||state.field==='support'||state.field?.startsWith('reply '))?'textarea':'input')
  input.placeholder=bet?'Ставка от 10 до 10 000':'Введите ответ';input.required=true
+ if(state.field==='contact')input.placeholder='@username'
  if(state.field==='promo')input.placeholder=admin?'BANANA 30 100 7':'Промокод'
  if(state.field==='withdraw'){input.type='number';input.min=500;input.max=state.balance;input.placeholder='От 500 🍌'}
  if(bet){input.type='number';input.min=10;input.max=10000}

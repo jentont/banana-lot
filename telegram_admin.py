@@ -15,10 +15,10 @@ BACK=[('👑 Админка','home')]
 # Never accept arbitrary commands or confirmations from callback data.
 NAVIGATION = {
     'home','stats 1','stats 7','stats 30','users','games','pay','mail','tools',
-    'log','queue','cash','promos','admins','history','crypto','find','newpromo',
+    'log','queue','cash','contact','promos','admins','history','crypto','find','newpromo',
     *('game '+key for key in names),
 }
-SECTIONS.update(cash='home',queue='home',case='home',crypto='pay',promos='tools')
+SECTIONS.update(contact='tools',cash='home',queue='home',case='home',crypto='pay',promos='tools')
 
 def navigation(data):
     action=data.removeprefix('adm:nav:')
@@ -213,6 +213,9 @@ class Panel:
             if not owner:raise ValueError('Только владелец.')
             new['section']='tools'
             return promos.admin(db,u,action,text,prev,new,stamp)
+        if cmd=='contact':
+            if not owner:raise ValueError('Только владелец.')
+            return ask(f'👤 Поддержка · {self.store.support}\nПришли новый @username. Изменение затронет и контакты по платежам и выводу.','contact')
         if cmd=='home':
             items=[('📊 Статистика','stats 7'),('👥 Игроки','users'),('🎮 Игры и шансы','games'),('💳 Платежи','pay'),('📣 Рассылки','mail'),('🛠 Инструменты','tools'),('📋 Журнал','log')]
             count=sql("SELECT count(*) FROM tickets WHERE status='open' AND amount=0").fetchone()[0]
@@ -220,7 +223,7 @@ class Panel:
             if owner:
                 withdrawals=sql("SELECT count(*) FROM tickets WHERE amount>0 AND status IN ('open','approved')").fetchone()[0]
                 items.append((f'Выводы · {withdrawals}','cash'))
-            if owner:items.extend([('🎁 Промокоды','promos'),('🔑 Администраторы','admins')])
+            if owner:items.extend([('🎁 Промокоды','promos'),('👤 Поддержка','contact'),('🔑 Администраторы','admins')])
             return '👑 BANANA LOT\n\n'+('Владелец' if owner else 'Администратор')+f' · {u}\nИгр доступно {len(names)-len(cfg["disabled"])} из {len(names)}\n\n/start — вернуться к игре',items
         if cmd in ('cash','queue'):
             if cmd=='cash' and not owner:raise ValueError('Только владелец.')
@@ -333,6 +336,14 @@ class Panel:
         if cmd in ('backup','csv') and owner:return confirm('Отправить файл в этот личный чат Telegram? Он содержит данные игроков.',dict(cmd=cmd))
         if cmd=='input':
             kind,_,arg=prev['input'].partition(' ')
+            if kind=='contact':
+                if not owner:raise ValueError('Только владелец.')
+                match=re.fullmatch(r'@?([a-zA-Z][a-zA-Z0-9_]{3,30}[a-zA-Z0-9])',text.strip())
+                if not match:
+                    return ask('Введи @username от 5 до 32 символов без ссылки. Используй латинские буквы, цифры и подчёркивания.','contact')
+                target='@'+match[1]
+                old=self.store.support
+                return confirm(f'👤 Заменить {old} на {target}? Проверь, что аккаунт принадлежит поддержке.',dict(cmd='contact',old=old,target=target))
             if kind=='reply':
                 return confirm(f'Ответ на №{arg}\n{text}',dict(cmd='ticket',id=arg,status='answered',answer=text))
             if kind in ('add','find'):
@@ -359,6 +370,13 @@ class Panel:
                 return confirm(f'📣 {GROUPS[arg]} · получателей {n}\n\n{text}\n\n/stop — отключить рассылки\n\nПоставить в очередь?',dict(cmd='mail',body=text,segment=arg,count=n))
         if cmd=='yes':
             a=prev['confirm']
+            if a['cmd']=='contact':
+                if not owner:raise ValueError('Только владелец.')
+                with db:
+                    if self.store.support!=a['old']:raise ValueError('Контакт уже изменился. Открой раздел заново.')
+                    sql("REPLACE INTO settings VALUES('support_username',?)",(a['target'],))
+                    sql('INSERT INTO audit VALUES(?,?)',(now(),f"{u} · Поддержка {a['old']} → {a['target']}"))
+                return '👤 Контакт поддержки обновлён · '+self.store.support,BACK
             if a['cmd']=='ticket':
                 tickets.resolve(self.store,u,a['id'],a['status'],a['answer'],owner,a.get('expected','open'))
                 if a['status']!='answered':return tickets.STATUS[a['status']],[('Выводы','cash')]+BACK

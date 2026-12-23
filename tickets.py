@@ -34,7 +34,7 @@ def user_page(store,u,s,cmd,arg):
         if store.withdrawals:items.append(('Заявка на вывод','withdraw'))
         rows=sql('SELECT id,status FROM tickets WHERE uid=? ORDER BY amount>0 AND status IN (\'open\',\'approved\') DESC,id DESC LIMIT 12',(u,))
         items.extend((f'№{i} · {STATUS[status]}',f'ticket {i}') for i,status in rows)
-        return 'Последние обращения · ответы доступны здесь.',items+[('Меню','start')],None
+        return 'Последние обращения · ответы доступны здесь.\n👤 Поддержка '+store.support,items+[('Меню','start')],None
     if cmd=='ticket':
         row=sql('SELECT body,status,answer FROM tickets WHERE uid=? AND id=?',(u,arg)).fetchone()
         if not row:raise ValueError('Тикет не найден.')
@@ -45,7 +45,7 @@ def user_page(store,u,s,cmd,arg):
         if cmd=='withdraw' and s['balance']<500:
             return f"Доступно {s['balance']} 🍌. Минимум для вывода — 500 🍌.",BACK,None
         s['form']=cmd
-        prompt='Опиши проблему одним сообщением до 600 символов. Не отправляй ключи и пароли.'
+        prompt=f'👤 Поддержка {store.support}\nОпиши проблему одним сообщением до 600 символов. Не отправляй ключи и пароли.'
         if cmd=='withdraw':prompt=f"Доступно {s['balance']} 🍌. "+'Укажи сумму от 500 🍌. Сумма будет зарезервирована до ручного решения владельца. При отказе она вернётся на баланс.'
         return prompt,BACK,None
     if cmd in ('submit','reserve'):
@@ -62,7 +62,7 @@ def user_page(store,u,s,cmd,arg):
             amount=int(arg)
             if cmd=='submit':
                 s['reserve']=amount
-                return (f"Вывести {amount} 🍌? Останется {s['balance']-amount} 🍌. Выдача вручную через @rifonv.",
+                return (f"Вывести {amount} 🍌? Останется {s['balance']-amount} 🍌. Выдача вручную через {store.support}.",
                         [('Подтвердить','reserve'),('Отмена','tickets')],None)
             arg=f'Вывод {amount} 🍌'
             s['balance']-=amount

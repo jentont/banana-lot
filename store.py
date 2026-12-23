@@ -6,23 +6,23 @@ from datetime import datetime, timezone, timedelta
 from games import ODDS, description, names, rules, choices, deal, advance, mine_value, score, tower_value
 
 PACKS=(10,50,100,500,1000)
-SUPPORT='@rifonv'
+DEFAULT_SUPPORT='@rifonv'
 HOME=[('🏠 Меню','start'),('💰 Баланс','balance')]
 MENU=[('🎰 Выбрать игру','games'),('📅 Бонусы','bonus'),('⭐ Пополнить','shop'),('👤 Мой профиль','profile')]
 CATALOG=[(v,k) for k,v in names.items()]+HOME[:1]
 BONUS=[('📅 Получить 10 🍌','daily'),('🎰 Бесплатный спин','spin'),('🎁 Промокод','promo')]+HOME[:1]
 PROFILE=[('Вывод','withdraw'),('🏆 Лидеры','leaders'),('💬 Тикеты','tickets'),('💰 Баланс','balance'),('Последняя игра','last'),('👤 Друзья','ref'),('🏆 Турнир','top'),('🍌 Эмодзи','emoji'),('Правила','help'),('Условия','terms')]+HOME[:1]
-TERMS='1 ⭐ = 1 🍌. Бананы действуют в игре, заявки на ручной вывод от 500 🍌 через /withdraw. Ставка списывается при старте. Выплата включает ставку. Покупая, принимаешь эти условия. Вопросы и возвраты — '+SUPPORT
+TERMS='1 ⭐ = 1 🍌. Бананы действуют в игре, заявки на ручной вывод от 500 🍌 через /withdraw. Ставка списывается при старте. Выплата включает ставку. Покупая, принимаешь эти условия. Вопросы и возвраты — {support}'
 
 POLICY="""Условия Banana Lot · редакция 2
 
-18+ там, где разрешено. Есть бесплатная игра. Ручной вывод от 500 🍌. Сумма резервируется до выдачи или возвращается при отказе. Способ и условия выдачи уточни у @rifonv до покупки. Автоматической конвертации в Stars нет.
+18+ там, где разрешено. Есть бесплатная игра. Ручной вывод от 500 🍌. Сумма резервируется до выдачи или возвращается при отказе. Способ и условия выдачи уточни у {support} до покупки. Автоматической конвертации в Stars нет.
 
-За 1 ⭐ начисляется 1 🍌 после подтверждения Telegram. Поддержка и запросы на возврат — @rifonv или /paysupport. Приложи чек и ID операции. Не отправляй пароли и коды.
+За 1 ⭐ начисляется 1 🍌 после подтверждения Telegram. Поддержка и запросы на возврат — {support} или /paysupport. Приложи чек и ID операции. Не отправляй пароли и коды.
 
 Ставка списывается при старте партии. Можно потерять всю ставку. Условия показаны до начала. Изменения действуют для новых партий. /resume продолжает активную игру. Запрещены читы, автоматическая игра и злоупотребление бонусами. При нарушении возможна блокировка.
 
-Бот хранит Telegram ID, баланс, историю партий, платежей и действий для работы сервиса. Вопросы о данных и удалении аккаунта — @rifonv. /stop отключает рассылки. /help — правила."""
+Бот хранит Telegram ID, баланс, историю партий, платежей и действий для работы сервиса. Вопросы о данных и удалении аккаунта — {support}. /stop отключает рассылки. /help — правила."""
 class Store:
     def __init__(self,path,owners=()):
         self.owners=frozenset(owners)
@@ -46,6 +46,19 @@ class Store:
         CREATE INDEX IF NOT EXISTS todo ON deliveries(status,cid);
         CREATE TABLE IF NOT EXISTS receipts(charge TEXT PRIMARY KEY,ts INTEGER);
         """)
+    @property
+    def support(self):
+        row=self.db.execute("SELECT v FROM settings WHERE k='support_username'").fetchone()
+        return row[0] if row else DEFAULT_SUPPORT
+
+    @property
+    def terms(self):
+        return TERMS.format(support=self.support)
+
+    @property
+    def policy(self):
+        return POLICY.format(support=self.support)
+
     def config(self):
         row=self.db.execute("SELECT v FROM settings WHERE k='games'").fetchone()
         cfg=json.loads(row[0]) if row else dict(odds=ODDS.copy(),disabled=[],revision=0)
@@ -73,7 +86,7 @@ class Store:
             if self.db.execute('SELECT 1 FROM payments WHERE id=?',(charge,)).fetchone():
                 return 'Этот платёж уже зачислен.'
             if currency!='XTR' or not self.db.execute("UPDATE orders SET status='paid' WHERE id=? AND uid=? AND amount=? AND status='approved'",(key,u,amount)).rowcount:
-                return 'Не удалось сверить платёж. Отправь чек '+SUPPORT
+                return 'Не удалось сверить платёж. Отправь чек '+self.support
             self.db.execute('INSERT INTO payments VALUES(?,?,?,?)',(charge,u,amount,key))
             self.db.execute('INSERT INTO receipts VALUES(?,?)',(charge,int(time.time())))
             s=self.load(u)
@@ -134,7 +147,7 @@ class Store:
             s['optout']=cmd=='stop'
             return ('Рассылки отключены. /subscribe — включить.' if s['optout'] else 'Рассылки включены. /stop — отключить.'),HOME,None
         if cmd not in ('help','terms','paysupport') and s.get('blocked') and not (s.get('round') and cmd in ('resume','move','start')):
-            return 'Доступ приостановлен. Поддержка '+SUPPORT,[],None
+            return 'Доступ приостановлен. Поддержка '+self.support,[],None
         if cmd=='promo' or (cmd=='submit' and form=='promo'):
             s.pop('pending',None)
             if not args:
@@ -161,9 +174,9 @@ class Store:
                 return 'Мой профиль\n'+bal,PROFILE,None
             return '🎁 Бонусы\n📅 10 🍌 и один бесплатный спин на 30 🍌 каждые 24 часа. Забирай отдельно.',BONUS,None
         if cmd=='terms':
-            return POLICY,HOME,None
+            return self.policy,HOME,None
         if cmd in ('help','paysupport'):
-            return TERMS+'\nСтавки 10–10 000 🍌. /dice 50 — пример. /daily — 10 🍌 каждые 24 ч. Серия побед не меняет выплату. Округление вниз. /last — прошлый результат. /resume — продолжить.',HOME,None
+            return self.terms+'\nСтавки 10–10 000 🍌. /dice 50 — пример. /daily — 10 🍌 каждые 24 ч. Серия побед не меняет выплату. Округление вниз. /last — прошлый результат. /resume — продолжить.',HOME,None
         if cmd=='last':
             return s.get('last','Игр пока нет.')+'\n'+bal,HOME,None
         if cmd=='emoji':
@@ -183,12 +196,12 @@ class Store:
             rows=self.db.execute('SELECT uid,points FROM tournament WHERE day=? ORDER BY points DESC,uid LIMIT 10',(end,))
             return '🏆 Сб–Вс, Москва. За каждую прибыльную игру — 1 очко. Первое место получает 1 000 🍌. При равенстве выигрывает меньший ID.\n'+'\n'.join(f"{i}. {'Ты' if user==u else 'Игрок '+str(user)[-4:]} · {pts}" for i,(user,pts) in enumerate(rows,1)),[('Лидеры','leaders')]+HOME,None
         if cmd in ('balance','shop'):
-            return bal+'\n'+TERMS,[(f'⭐ {n}',f'buy {n}') for n in PACKS]+[('Вывод','withdraw'),('📅 Бонус','daily')]+HOME[:1],''
+            return bal+'\n'+self.terms,[(f'⭐ {n}',f'buy {n}') for n in PACKS]+[('Вывод','withdraw'),('📅 Бонус','daily')]+HOME[:1],''
         if cmd in ('buy','accept') and args and args[0] in map(str,PACKS):
             if s.get('policy')!=2:
                 if cmd!='accept' or s.get('offer')!='v2:'+args[0]:
                     s['offer']='v2:'+args[0]
-                    return POLICY+'\n\nВыбрано '+args[0]+' ⭐. Открыть счёт?',[('Мне есть 18, условия принимаю','accept '+args[0]),('Отмена','start')],None
+                    return self.policy+'\n\nВыбрано '+args[0]+' ⭐. Открыть счёт?',[('Мне есть 18, условия принимаю','accept '+args[0]),('Отмена','start')],None
                 s.update(policy=2,accepted=now)
                 s.pop('offer',None)
             key=secrets.token_hex(16)

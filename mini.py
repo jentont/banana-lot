@@ -7,7 +7,7 @@ from telegram import LabeledPrice, MenuButtonWebApp, WebAppInfo
 from telegram.error import TelegramError
 from telegram_admin import Panel
 from games import names
-from store import Store, TERMS, HOME
+from store import Store, HOME
 
 ROOT = Path(__file__).resolve().parent
 FILES = {'/'+p.relative_to(ROOT).as_posix():p for folder in ('assets','assets/gold','assets/sections','emoji')
@@ -96,7 +96,7 @@ def application(store,bot,owners,origin,*,demo=False):
                     text='Демо без списания Stars. '+store.credit(u,key,n,'XTR',key)
                 else:
                     try:
-                        invoice=await bot.create_invoice_link(title=f'{n} игровых бананов',description=TERMS,
+                        invoice=await bot.create_invoice_link(title=f'{n} игровых бананов',description=store.terms,
                             payload=key,currency='XTR',prices=[LabeledPrice('Бананы',n)],provider_token='')
                         text=f'Счёт на {n} ⭐. Баланс изменится после подтверждения Telegram.'
                     except TelegramError:text='Не удалось создать счёт. Попробуй позже.'

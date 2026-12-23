@@ -6,7 +6,7 @@ from pathlib import Path
 from telegram import (Bot, InputSticker, InputFile, InlineKeyboardButton as Button,
                       InputMediaPhoto, InlineKeyboardMarkup, LabeledPrice, BotCommand)
 from telegram.error import TelegramError, BadRequest, InvalidToken
-from store import Store, HOME, TERMS, names, MENU, BONUS
+from store import Store, HOME, names, MENU, BONUS
 
 ROOT=Path(__file__).resolve().parent
 ICONS='🍌 🎰 🎲 🃏 💣 🎯 🪙 🎁 🍀 ⭐ 😢 🏠 💰 👤 🏆 📅'.split()
@@ -80,7 +80,7 @@ class Hub:
             return
         text,buttons,asset,nonce=result
         if asset=='invoice':
-            await self.bot.send_invoice(chat_id=u,title=f'{buttons} игровых бананов',description=TERMS,
+            await self.bot.send_invoice(chat_id=u,title=f'{buttons} игровых бананов',description=self.store.terms,
                 payload=text,currency='XTR',prices=[LabeledPrice('Бананы',buttons)],
                 provider_token='',start_parameter='stars')
             return
