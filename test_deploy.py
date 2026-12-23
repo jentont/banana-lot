@@ -155,6 +155,48 @@ class PreviousButtonsTest(unittest.IsolatedAsyncioTestCase):
             effective_user=NS(id=5),effective_message=message,update_id=self.event))
         query.answer.assert_awaited_once()
 
+    async def message(self,text):
+        self.event+=1
+        message=NS(chat=NS(type='private',id=5),text=text,successful_payment=None)
+        await self.hub.update(NS(pre_checkout_query=None,callback_query=None,
+            effective_user=NS(id=5),effective_message=message,update_id=self.event))
+        return self.bot.send_photo.call_args.kwargs['reply_markup']
+
+    async def test_admin_after_withdrawal(self):
+        user=self.store.load(5)
+        user['balance']=600
+        with self.store.db:self.store.save(5,user)
+        menu=await self.message('Управление')
+        buttons=[b for row in menu.inline_keyboard for b in row]
+        stats=next(b.callback_data for b in buttons if 'Статистика' in b.text)
+        cash=next(b.callback_data for b in buttons if 'Выводы' in b.text)
+        await self.message('🍌 Вывод')
+        self.assertEqual(self.store.load(5)['form'],'withdraw')
+        await self.press(stats)
+        self.assertIn('Игроков всего',self.edit.call_args.kwargs['media'].caption)
+        self.assertNotIn('form',self.store.load(5))
+        await self.press(cash)
+        self.assertIn('Очередь пуста',self.edit.call_args.kwargs['media'].caption)
+        await self.message('Вывод')
+        await self.message('👑 Управление')
+        self.assertNotIn('form',self.store.load(5))
+        self.hub.panel=Panel(self.bot,self.store,5)
+        await self.press(stats)
+        self.edit.assert_awaited_once()
+        self.assertEqual(self.store.load(5)['balance'],600)
+
+    async def test_admin_old_confirmation_only_reopens_menu(self):
+        panel=self.hub.panel
+        panel.process(5,'/admin')
+        panel.process(5,'adm:nav:tools')
+        backup=next(k for k,a in panel.sessions[5]['buttons'].items() if a=='backup')
+        confirm=panel.process(5,backup)[1][0][1]
+        await self.message('Баланс')
+        await self.press(confirm)
+        self.assertIn('Владелец',self.edit.call_args.kwargs['media'].caption)
+        self.assertFalse(panel.process(6,'adm:nav:stats 7')[1])
+        self.assertFalse(panel.process(5,'adm:nav:yes')[1])
+
     async def test_old_bonus_and_menu(self):
         key=self.store.handle(5,'bonus',1,'bot')[3]
         self.store.handle(5,'profile',2,'bot')

@@ -11,6 +11,21 @@ from admin_ops import change,segment,now
 ASSETS=Path(__file__).resolve().parent/'assets'
 SECTIONS={'home':'home','stats':'stats','users':'users','find':'users','user':'users','balance':'users','block':'users','games':'games','game':'games','toggle':'games','odds':'games','pay':'pay','mail':'mail','compose':'mail','history':'mail','pause':'mail','tools':'tools','check':'tools','picture':'tools','backup':'tools','csv':'tools','log':'log','admins':'admins','add':'admins','remove':'admins'}
 BACK=[('👑 Админка','home')]
+# Only navigation may be reopened outside the session that drew the button.
+# Never accept arbitrary commands or confirmations from callback data.
+NAVIGATION = {
+    'home','stats 1','stats 7','stats 30','users','games','pay','mail','tools',
+    'log','queue','cash','promos','admins','history','crypto','find','newpromo',
+    *('game '+key for key in names),
+}
+SECTIONS.update(cash='home',queue='home',case='home',crypto='pay',promos='tools')
+
+def navigation(data):
+    action=data.removeprefix('adm:nav:')
+    if data.startswith('adm:nav:') and (action in NAVIGATION or
+            re.fullmatch(r'(?:case|user|users|queue|cash|promos) [0-9]{1,18}',action)):
+        return action
+    return None
 CANCEL=[('Отмена','home')]
 GROUPS={'all':'Все подписанные','week':'Активные за 7 дней','paid':'С пополнениями'}
 def expected(k,odds):
@@ -74,8 +89,19 @@ class Panel:
             return True
         if q:
             session=self.sessions.get(u,{})
-            if session.get('until',0)<now() or text not in session.get('buttons',{}):
-                return True
+            if not navigation(text) and (session.get('until',0)<now() or text not in session.get('buttons',{})):
+                # Legacy keyboards have opaque IDs. Restore the menu without
+                # replaying an operation from an old confirmation.
+                if not self.allowed(u) or not re.fullmatch(r'adm:[a-f0-9]{14}:[0-9]+',text):
+                    return True
+                text='/admin'
+        if (q or text=='/admin') and self.allowed(u):
+            user=self.store.load(u)
+            if user.get('form') or user.get('reserve'):
+                user.pop('form',None)
+                user.pop('reserve',None)
+                user['nonce']=secrets.token_hex(5)
+                with self.db:self.store.save(u,user)
         notice=''
         if not q and self.sessions.get(u,{}).get('input')=='crypto' and text!='/admin':
             from crypto_settings import save_token
@@ -143,6 +169,9 @@ class Panel:
         session=self.sessions.get(u,{})
         if text=='/admin':
             action='home'
+        elif navigation(text):
+            action=navigation(text)
+            session={}
         elif session.get('until',0)<now():
             return 'Сессия истекла. Открой /admin.',[],None
         elif text.startswith('adm:'):
@@ -160,7 +189,8 @@ class Panel:
         except (ValueError,TypeError,OverflowError,sqlite3.Error) as e:
             title,items='Не выполнено. '+str(e)[:250],BACK
         key='adm:'+secrets.token_hex(7)+':'
-        buttons=[(label,key+str(i)) for i,(label,_) in enumerate(items)]
+        buttons=[(label,'adm:nav:'+target if navigation('adm:nav:'+target) else key+str(i))
+                 for i,(label,target) in enumerate(items)]
         new['buttons']={cb:action for (_,cb),(_,action) in zip(buttons,items)}
         return title[:4000],buttons,new.get('doc')
     def page(self,u,action,text,prev,new):

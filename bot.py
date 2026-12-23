@@ -145,7 +145,7 @@ class Hub:
                 await decide(query,u,self.store)
             return
         quick=ACTIONS.get((m.text or '').strip()) if not query and not m.successful_payment else None
-        if quick and hasattr(self,'panel'):
+        if (quick or (query and not (query.data or '').startswith('adm:'))) and hasattr(self,'panel'):
             self.panel.sessions.pop(u,None)
         if hasattr(self,'panel') and not m.successful_payment and (not quick or quick=='admin') and await self.panel.receive(update):
             return
