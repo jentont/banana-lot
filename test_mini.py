@@ -178,6 +178,15 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('Ты · 500',(await self.send('jackpot'))['text'])
         self.assertEqual((await self.client.get('/assets/09slots.png')).status,200)
 
+    async def test_transparent_emoji_assets(self):
+        for i in range(25):
+            async with self.client.get(f'/emoji/{i}.webp') as response:
+                self.assertEqual(response.status,200)
+                self.assertEqual(response.content_type,'image/webp')
+                data=await response.read()
+                self.assertEqual(data[8:16],b'WEBPVP8X')
+                self.assertEqual(data[20] & 0x12,0x12)  # alpha and animation
+
     async def test_gold_artwork(self):
         names = 'crown balance blackjack chest coin darts dice leaders loss lucky mines plinko profile shop slots start tower win withdraw'
         for asset in ['gold-games', *('gold/' + name for name in names.split())]:

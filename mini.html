@@ -10,7 +10,7 @@ h1,h2,p{margin:0}h1{font-size:24px;letter-spacing:-.6px}h2{font-size:21px;letter
 nav{position:fixed;inset:auto 0 0;background:#16140ff5;border-top:1px solid #ffffff12;display:flex;justify-content:space-around;padding:12px 5px calc(13px + env(safe-area-inset-bottom));backdrop-filter:blur(16px);z-index:5}
 nav button{flex-direction:column;padding:3px 4px;gap:6px;color:var(--muted);background:none;font-size:11px}nav button.active{color:var(--gold)}svg{display:block}
 .panel{border-radius:20px;overflow:hidden;background:#1c1914;margin-bottom:12px}.banner{width:100%;display:block}.gif{height:236px;object-fit:contain;background:#161412}p{white-space:pre-wrap;padding:18px;overflow-wrap:anywhere}.grid .full,.full{grid-column:1/-1;width:100%}.icon{width:28px;height:28px;object-fit:contain;flex-shrink:0}.field{grid-template-columns:repeat(5,1fr);gap:6px}.field button{padding:8px;aspect-ratio:1}.field .full{aspect-ratio:auto;background:var(--gold);color:#1d1602;padding:15px}
-form{display:flex;gap:8px;margin:12px 0}input,textarea{width:100%;min-width:0;font-weight:450}textarea{min-height:100px}#error{position:fixed;bottom:95px;left:50%;transform:translateX(-50%);background:#692b21;border-radius:14px;padding:15px;width:min(90%,490px);z-index:9}.demo{color:var(--gold);font-size:11px;text-align:center;padding:6px;background:#242119}.pack{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.pack video{width:100%}.note{margin-top:15px;color:var(--muted);padding:0;font-size:13px}.tight{margin:0 0 12px}.tiny{font-size:13px;padding:8px 12px}.cell{font-size:14px;overflow-wrap:anywhere}
+form{display:flex;gap:8px;margin:12px 0}input,textarea{width:100%;min-width:0;font-weight:450}textarea{min-height:100px}#error{position:fixed;bottom:95px;left:50%;transform:translateX(-50%);background:#692b21;border-radius:14px;padding:15px;width:min(90%,490px);z-index:9}.demo{color:var(--gold);font-size:11px;text-align:center;padding:6px;background:#242119}.pack{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.packItem{display:block;width:100%;min-width:0}.note{margin-top:15px;color:var(--muted);padding:0;font-size:13px}.tight{margin:0 0 12px}.tiny{font-size:13px;padding:8px 12px}.cell{font-size:14px;overflow-wrap:anywhere}
 @media(max-width:440px){.cell{font-size:13px;padding:13px 7px}.grid{gap:8px}}
 </style><link rel="stylesheet" href="/winter.css"></head>
 <body><div hidden class="demo">Демо · тестовые бананы · без оплаты</div>
@@ -23,11 +23,12 @@ const marks='🍌 🎰 🎲 🃏 💣 🎯 🪙 🎁 🍀 ⭐ 😢 🏠 💰 �
 let state={},busy=false,timer,tab='start'
 function pic(src,cls=''){let i=el('img',cls);i.src=src;i.alt='';return i}
 function packIcon(idx,cls='icon'){
- const src='/emoji/'+idx,still=pic(src+'.png',cls),v=el('video',cls)
- if(matchMedia('(prefers-reduced-motion: reduce)').matches||!v.canPlayType('video/webm; codecs="vp9"'))return still
- v.autoplay=v.muted=v.loop=v.playsInline=true
- v.poster=still.src;v.onerror=()=>v.replaceWith(still);v.src=src+'.webm'
- return v
+ // Some Telegram WebViews decode VP9 video but discard its alpha channel.
+ const src='/emoji/'+idx
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)return pic(src+'.png',cls)
+ const icon=pic(src+'.webp',cls)
+ icon.onerror=()=>{icon.onerror=null;icon.src=src+'.png'}
+ return icon
 }
 function decorate(node){
  const parts=node.textContent.split(new RegExp('('+marks.join('|')+')','u'))
@@ -36,9 +37,9 @@ function decorate(node){
 }
 function btn(label,fn,cls=''){
  let b=el('button',cls);b.type='button';b.onclick=fn
- let idx=marks.indexOf(label.split(' ')[0])
+ let prefix=label.split(' ')[0],idx=prefix==='💬'?23:marks.indexOf(prefix)
  if(idx>=0&&label.includes(' ')){b.append(packIcon(idx));label=label.slice(label.indexOf(' ')+1)}
- else if(cls==='cell'&&label&&!/[0-9🍌⭐▫]/u.test(label))b.append(packIcon(state.section?23:0))
+ else if(cls==='cell'&&label&&!/[0-9\p{Extended_Pictographic}]/u.test(label))b.append(packIcon(state.section?23:0))
  b.append(label);return b
 }
 function say(s){let e=q('#error');e.textContent=s;e.hidden=false;clearTimeout(timer);timer=setTimeout(()=>e.hidden=true,4000)}
@@ -62,7 +63,7 @@ function render(action){
  p.append(el('p','',state.text));main.append(p)
  let items=state.buttons
  if(action==='emoji'){
- let pack=el('div','pack');for(let i=0;i<16;i++){let v=el('video');v.src='/emoji/'+i+'.webm';v.autoplay=v.loop=v.muted=v.playsInline=true;pack.append(v)}main.append(pack)
+ let pack=el('div','pack');for(let i=0;i<16;i++)pack.append(packIcon(i,'packItem'));main.append(pack)
  if(state.link)main.append(btn('Добавить набор',()=>tg.openTelegramLink(state.link),'gold full'))}
  let bet=state.games.some(([,k])=>k===action)&&items.some(([,a])=>a.startsWith(action+' '))
  if(state.field||bet){

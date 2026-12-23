@@ -11,7 +11,7 @@ from store import Store, HOME
 
 ROOT = Path(__file__).resolve().parent
 FILES = {'/'+p.relative_to(ROOT).as_posix():p for folder in ('assets','assets/gold','assets/sections','emoji')
-         for p in (ROOT/folder).iterdir() if p.suffix in ('.png','.jpg','.webm','.gif','.ttf')}
+         for p in (ROOT/folder).iterdir() if p.suffix in ('.png','.jpg','.webm','.webp','.gif','.ttf')}
 FILES['/']=ROOT/'mini.html'
 FILES['/winter.css']=ROOT/'winter.css'
 FILES['/winter.js']=ROOT/'winter.js'
@@ -44,7 +44,10 @@ def application(store,bot,owners,origin,*,demo=False):
     async def static(request):
         path=FILES.get(request.path)
         if not path:raise web.HTTPNotFound()
-        return web.FileResponse(path,headers={'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'})
+        headers={'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'}
+        if path.suffix=='.webp':
+            headers['Content-Type']='image/webp'
+        return web.FileResponse(path,headers=headers)
     async def api(request):
         if request.headers.get('Origin')!=origin or request.content_type!='application/json':
             raise web.HTTPForbidden()
