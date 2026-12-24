@@ -75,7 +75,7 @@ class Panel:
         elif text.split('@')[0]=='/admin' or text in ('👑 Управление','Управление'):
             text='/admin'
         elif (u in self.owners and self.crypto_file
-              and self.sessions.get(u,{}).get('input')!='crypto'
+              and self.sessions.get(u,{}).get('input') not in ('crypto','testnet')
               and re.fullmatch(r'[0-9]{1,16}:[A-Za-z0-9_-]{20,128}',text)):
             # Never pass a late credential to broadcasts or support after a restart.
             try:await m.delete()
@@ -103,7 +103,7 @@ class Panel:
                 user['nonce']=secrets.token_hex(5)
                 with self.db:self.store.save(u,user)
         notice=''
-        if not q and self.sessions.get(u,{}).get('input')=='crypto' and text!='/admin':
+        if not q and self.sessions.get(u,{}).get('input') in ('crypto','testnet') and text!='/admin':
             from crypto_settings import save_token
             session=self.sessions.pop(u)
             try:
@@ -112,7 +112,9 @@ class Panel:
                 notice='Не удалось удалить сообщение. Удали его вручную и перевыпусти токен.'
             else:
                 if u in self.owners and self.crypto_file and session['until']>=now():
-                    notice=await save_token(self.crypto_file,text,self.bot.token)
+                    sandbox=session['input']=='testnet'
+                    path=self.store.testnet_file if sandbox else self.crypto_file
+                    notice=await save_token(path,text,self.bot.token,sandbox=sandbox)
                 else:
                     notice='Сессия истекла. Токен не сохранён.'
             text='/admin'
@@ -261,9 +263,25 @@ class Panel:
             return f'📊 За {days} дн. · МСК\n\nИгроков всего {total} · играли {active}\nПартий {n} · с прибылью {win}\nСтавки {cost} 🍌\nВыплаты {prize} 🍌\nПокупки {stars} ⭐\n\n'+'\n'.join(f'{names.get(k,"Архив")} · {v}' for k,v in rows),[('Сегодня','stats 1'),('Неделя','stats 7'),('30 дней','stats 30')]+BACK
         if cmd=='pay':
             links=[('Crypto Pay','crypto')] if owner and self.crypto_file else []
+            if owner and self.crypto_file and self.store.testnet_file:
+                links.insert(0,('💳 Testnet','testnet'))
             n,total=sql('select count(*),coalesce(sum(amount),0) from payments').fetchone()
             rows=sql('select uid,amount,ts from payments left join receipts on id=charge order by payments.rowid desc limit 15')
             return f'⭐ Зачислено {total} Stars · {n} платежей\n\nПоследние операции · МСК\n'+'\n'.join(f'{stamp(t)} · {uid} · {a} ⭐' for uid,a,t in rows),links+BACK
+        if cmd=='testnet':
+            path=self.store.testnet_file
+            if not owner or not self.crypto_file or not path:raise ValueError('Нет доступа.')
+            if arg=='edit':
+                return ask('💳 Пришли ключ от @CryptoTestnetBot → Crypto Pay. Сообщение будет удалено до проверки. Не присылай рабочий токен.','testnet')
+            if arg=='remove':
+                return 'Удалить тестовый ключ с сервера?',[('Удалить','testnet delete'),('Отмена','testnet')]
+            if arg=='delete':
+                try:path.unlink(missing_ok=True)
+                except OSError:return 'Не удалось удалить ключ.',BACK
+            saved=path.is_file()
+            items=[('🔑 Заменить ключ' if saved else '🔑 Вставить ключ','testnet edit')]
+            if saved:items.append(('Удалить ключ','testnet remove'))
+            return '💳 Crypto Pay Testnet · '+('ключ сохранён' if saved else 'нет ключа')+'\nПополнить → Crypto Pay · Testnet. Только владельцам. 1 тестовый USDT = 80 тестовых 🍌. Без вывода.',items+[('Платежи','pay')]
         if cmd=='crypto':
             if not owner or not self.crypto_file:raise ValueError('Нет доступа.')
             if arg=='edit':

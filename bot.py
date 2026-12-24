@@ -1,4 +1,5 @@
 from quick import ACTIONS, keyboard
+import testnet_pay
 from storage import database_path, backup, periodic_backup
 import sys
 import asyncio, os, html, getpass, re
@@ -17,12 +18,14 @@ BANNERS={'top':'leaders','jackpot':'slots','buy':'shop','accept':'shop','reserve
 # Reopen current server state from older Telegram messages. Only the daily
 # reward can credit funds here, guarded by its transactional 24-hour check.
 REUSABLE = {
-    'spin','promo',
+    'spin','promo','sandbox',
     'start','games','jackpot','bonus','daily','balance','shop','profile','help','terms',
     'top','leaders','ref','emoji','last','resume','tickets','support','withdraw',
 }
 
 def reusable_button(action):
+    if re.fullmatch(r'testcheck [0-9a-f]{24}',action):
+        return True
     if action in REUSABLE or action in names:
         return True
     key, _, arg = action.partition(' ')
@@ -61,6 +64,9 @@ def layout(text,buttons,nonce,ids,link):
         row=[]
         for label,action in group:
             icon=next((x for x in ids if label.startswith(x+' ')),None)
+            if testnet_pay.valid_url(action):
+                row.append(Button(label.split(' ',1)[1] if icon else label,url=action,icon_custom_emoji_id=ids.get(icon)))
+                continue
             fallback={'withdraw':'💰','tickets':'📋','terms':'📋','help':'📋','support':'👤',
                       'ref':'👤','buy':'⭐','accept':'⭐','reserve':'💰','last':'🏆'}.get(action.split()[0],'🍌')
             if label=='▫️' or label=='🍌' or label.isdecimal():fallback=None
@@ -166,13 +172,13 @@ class Hub:
             cmd=words[0].lstrip('/').split('@')[0].lower() if words else 'start'
             if cmd=='id':
                 return await self.bot.send_message(u,str(u))
-            if cmd in ('move','play','free','buy','accept','reserve','submit') or not cmd:
+            if cmd in ('move','play','free','buy','accept','reserve','submit','testbuy','testcheck') or not cmd:
                 cmd='start'
             action=' '.join([cmd,*words[1:]])
             if not quick and m.text and not m.text.startswith('/') and self.store.load(u).get('form'):
                 action='submit '+m.text.strip()
         try:
-            result=self.store.handle(u,action,update.update_id,self.bot.username,nonce)
+            result=await self.store.handle_online(u,action,update.update_id,self.bot.username,nonce)
         except ValueError as e:
             if query:
                 await query.answer(str(e)[:190],show_alert=True)
@@ -223,6 +229,8 @@ async def main():
     async with Bot(token) as bot:
         path=database_path()
         db=Store(path,owners)
+        db.testnet_file=path.parent/'crypto-testnet.key'
+        sandbox_worker=asyncio.create_task(testnet_pay.poll(db))
         (path.parent/'.banana-initialized').touch()
         backup(path)
         backup_worker=asyncio.create_task(periodic_backup(path))

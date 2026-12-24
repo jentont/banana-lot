@@ -17,13 +17,18 @@ async def verify(token):
             return isinstance(data, dict) and data.get('ok') is True and bool(data.get('result'))
 
 
-async def save_token(path, token, bot_token):
+async def save_token(path, token, bot_token, *, sandbox=False):
     if token == bot_token or not re.fullmatch(r'[0-9]{1,16}:[A-Za-z0-9_-]{20,128}', token):
         return 'Нужен API-токен Crypto Pay. Настройки сохранены без изменений.'
     try:
-        if not await verify(token):
+        if sandbox:
+            from testnet_pay import api
+            if not await api(token,'getMe'):
+                raise ValueError()
+        elif not await verify(token):
             return 'Crypto Pay не подтвердил токен. Настройки не изменены.'
-    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, OSError):
+    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, OSError, AttributeError, KeyError, TypeError):
+        if sandbox:return 'Testnet не подтвердил ключ. Нужен токен от @CryptoTestnetBot.'
         return 'Не удалось проверить токен. Повтори позже. Настройки не изменены.'
     try:
         with tempfile.NamedTemporaryFile(dir=path.parent, suffix='.key', delete=False) as tmp:
@@ -42,4 +47,5 @@ async def save_token(path, token, bot_token):
                 os.unlink(tmp.name)
     except OSError:
         return 'Ошибка записи токена. Проверь права на каталог данных.'
+    if sandbox:return 'Токен Testnet сохранён. Открой Пополнить → Crypto Pay · Testnet.'
     return 'Токен Crypto Pay проверен и сохранён. Пополнение по-прежнему через Stars.'

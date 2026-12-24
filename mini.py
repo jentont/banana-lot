@@ -6,6 +6,7 @@ from aiohttp import web
 from telegram import LabeledPrice, MenuButtonWebApp, WebAppInfo
 from telegram.error import TelegramError
 from telegram_admin import Panel
+import testnet_pay
 from games import names
 from store import Store, HOME
 
@@ -59,7 +60,7 @@ def application(store,bot,owners,origin,*,demo=False):
         action=body.get('action')
         if not isinstance(action,str) or not 1<=len(action)<=2000:raise web.HTTPBadRequest()
         admin=panel.allowed(u)
-        section=field=invoice=link=None
+        section=field=invoice=link=test_url=None
         if body.get('admin'):
             if not admin:raise web.HTTPForbidden()
             text,buttons,doc=panel.process(u,action)
@@ -86,7 +87,7 @@ def application(store,bot,owners,origin,*,demo=False):
                 if not nonce or body.get('nonce')!=nonce or action not in valid:
                     raise web.HTTPConflict()
             try:
-                text,buttons,asset,nonce=store.handle(u,action,-1-secrets.randbits(61),
+                text,buttons,asset,nonce=await store.handle_online(u,action,-1-secrets.randbits(61),
                     'BananaDemo' if demo else bot.username,nonce)
             except ValueError as exc:
                 return web.json_response({'error':str(exc)},status=422)
@@ -104,6 +105,9 @@ def application(store,bot,owners,origin,*,demo=False):
                         text=f'Счёт на {n} ⭐. Баланс изменится после подтверждения Telegram.'
                     except TelegramError:text='Не удалось создать счёт. Попробуй позже.'
             if action=='emoji' and not demo:link='https://t.me/addemoji/banana_yellow_v1_by_'+bot.username
+            if action.startswith(('testbuy ','testcheck ')):
+                test_url=next((v for _,v in buttons if testnet_pay.valid_url(v)),None)
+                buttons=[pair for pair in buttons if pair[1]!=test_url]
             routes[u]=(nonce,{v for _,v in buttons})
             src=CARDS.get(asset)
             field=store.load(u).get('form')
@@ -122,7 +126,7 @@ def application(store,bot,owners,origin,*,demo=False):
         return web.json_response(dict(turn=turn,reveal=reveal,text=text,buttons=buttons,src=src,section=section,field=field,
             nonce=routes.get(u,('',))[0],admin=admin,demo=demo,balance=user['balance'],streak=user['streak'],
             active=bool(user.get('round')),games=[(v,k) for k,v in names.items() if k not in store.config()['disabled']],
-            invoice=invoice,link=link),headers={'Cache-Control':'no-store'})
+            invoice=invoice,link=link,test_url=test_url),headers={'Cache-Control':'no-store'})
     app.router.add_post('/api',api)
     app.router.add_get('/{path:.*}',static)
     return app

@@ -75,6 +75,46 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
         await self.send('play plinko 10 go',nonce=old,status=409)
         self.assertEqual(self.store.db.execute('select count(*) from rounds').fetchone()[0],1)
         self.assertEqual((await self.send('start'))['balance'],self.store.load(1)['balance'])
+    async def test_testnet_isolation(self):
+        from unittest.mock import patch
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from bot import layout
+        import testnet_pay
+        self.store.owners=frozenset([1])
+        self.assertNotIn('sandbox',str((await self.send('shop',2))['buttons']))
+        await self.send('sandbox',2,status=409)
+        shop=await self.send('shop')
+        self.assertIn('sandbox',str(shop['buttons']))
+        with TemporaryDirectory() as folder,patch('testnet_pay.api') as api:
+            self.store.testnet_file=Path(folder)/'test.key'
+            self.store.testnet_file.write_text('dummy')
+            menu=await self.send('sandbox',nonce=shop['nonce'])
+            url='https://t.me/CryptoTestnetBot?start=IVtest'
+            api.return_value=dict(invoice_id=71,status='active',bot_invoice_url=url)
+            invoice=await self.send('testbuy 5',nonce=menu['nonce'])
+            self.assertEqual(invoice['test_url'],url)
+            self.assertEqual(api.call_args.kwargs['amount'],'5')
+            key=api.call_args.kwargs['payload']
+            check='testcheck '+key
+            self.assertIn(check,str(invoice['buttons']))
+            await self.send('testbuy 5',nonce=menu['nonce'],status=409)
+            item=dict(invoice_id=71,payload=key,asset='USDT',amount='5.00',status='paid')
+            for attr,value in [('amount','6'),('asset','TON'),('payload','other'),('invoice_id',45)]:
+                api.return_value={'items':[{**item,attr:value}]}
+                await testnet_pay.screen(self.store,1,check)
+                self.assertEqual(testnet_pay.balance(self.store.db,1),0)
+            api.return_value={'items':[item]}
+            result=await self.send(check,nonce=invoice['nonce'])
+            self.assertIn('400',result['text'])
+            await testnet_pay.screen(self.store,1,check)
+            self.assertEqual(testnet_pay.balance(self.store.db,1),400)
+            self.assertEqual(result['balance'],0)
+            self.assertEqual(self.store.db.execute('SELECT count(*) FROM payments').fetchone()[0],0)
+            _,kb=layout('',[('💳 Оплатить',url)],'key',{},'')
+            self.assertEqual(kb.inline_keyboard[0][0].url,url)
+            self.assertFalse(testnet_pay.valid_url('https://t.me/send?start=real'))
+
     async def test_invoice(self):
         panel=await self.send('/admin',admin=True)
         for label in ('Поддержка','@Banana_Help','Подтвердить'):

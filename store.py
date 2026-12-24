@@ -1,6 +1,7 @@
 import asyncio
 import tickets
 import promos
+import testnet_pay
 import json, sqlite3, time, secrets
 from datetime import datetime, timezone, timedelta
 from games import ODDS, description, names, rules, choices, deal, advance, mine_value, score, tower_value
@@ -31,6 +32,8 @@ class Store:
         self.withdrawals=True
         self.db.executescript(tickets.SCHEMA)
         self.db.executescript(promos.SCHEMA)
+        self.testnet_file=None
+        self.db.executescript(testnet_pay.SCHEMA)
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,data TEXT);
         CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,uid INTEGER,amount INTEGER,status TEXT);
@@ -106,6 +109,13 @@ class Store:
             a['notice']='🏆 Ты победил в турнире! Начислено 1 000 🍌.'
             self.save(uid,a)
             self.db.execute('UPDATE tournament SET paid=1 WHERE day=?',(day,))
+    async def handle_online(self,u,action,event,username,nonce=None):
+        result=self.handle(u,action,event,username,nonce)
+        if result and result[2]=='sandbox':
+            text,buttons=await testnet_pay.screen(self,u,action)
+            return text,buttons,'shop',result[3]
+        return result
+
     def handle(self,u,action,event,username,nonce=None):
         with self.db:
             if not self.db.execute('INSERT OR IGNORE INTO events VALUES(?)',(event,)).rowcount:
@@ -129,6 +139,8 @@ class Store:
                         s['ref']=parent
             end=(today+timedelta(days=6-today.weekday())).isoformat()
             text,buttons,asset=self.page(u,s,action,username,end,today.weekday()>=5)
+            if u in self.owners and action in ('shop','balance') and asset=='':
+                buttons=[('💳 Crypto Pay · Testnet','sandbox')]+buttons
             if 'notice' in s and asset!='invoice':
                 text=s.pop('notice')+'\n'+text
             self.save(u,s)
@@ -148,6 +160,8 @@ class Store:
             return ('Рассылки отключены. /subscribe — включить.' if s['optout'] else 'Рассылки включены. /stop — отключить.'),HOME,None
         if cmd not in ('help','terms','paysupport') and s.get('blocked') and not (s.get('round') and cmd in ('resume','move','start')):
             return 'Доступ приостановлен. Поддержка '+self.support,[],None
+        if cmd in ('sandbox','testbuy','testcheck') and u in self.owners:
+            return '',[],'sandbox'
         if cmd=='promo' or (cmd=='submit' and form=='promo'):
             s.pop('pending',None)
             if not args:

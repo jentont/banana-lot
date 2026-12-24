@@ -47,6 +47,22 @@ class CryptoSettingsTest(unittest.IsolatedAsyncioTestCase):
         self.go('pay','crypto','crypto remove','crypto delete')
         self.assertFalse(self.path.exists())
 
+    async def test_separate_testnet_key(self):
+        self.store.testnet_file=self.path.with_name('sandbox.key')
+        self.path.write_text('untouched')
+        self.go('pay','testnet','testnet edit')
+        user=SimpleNamespace(id=1,type='private')
+        msg=SimpleNamespace(chat=user,text=self.token,delete=AsyncMock())
+        with patch('testnet_pay.api',return_value={'app_id':1}) as api:
+            await self.panel.receive(SimpleNamespace(effective_user=user,effective_message=msg,callback_query=None))
+            api.assert_awaited_once_with(self.token,'getMe')
+        msg.delete.assert_awaited_once()
+        self.assertEqual(self.store.testnet_file.read_text(),self.token)
+        self.assertEqual(self.path.read_text(),'untouched')
+        self.assertNotIn(self.token,''.join(self.store.db.iterdump()))
+        self.go('pay',uid=2)
+        self.assertNotIn('testnet',self.panel.sessions[2]['buttons'].values())
+
     async def test_preserve_old(self):
         self.path.write_text('old')
         with patch('crypto_settings.verify',return_value=False) as verify:
